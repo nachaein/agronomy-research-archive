@@ -242,7 +242,7 @@ export default function ImageStudioTab() {
               AI 연구 시각화·도해 스튜디오
             </h2>
             <p className="mt-1 max-w-2xl text-sm leading-relaxed text-stone-600">
-              결제 카드 없이 <strong>무료 티어(Gemini 2.5 Flash)</strong>로
+              결제 카드 없이 <strong>무료 티어(최신 Gemini Flash)</strong>로
               확대해도 깨지지 않는 학술 모식도·보태니컬 도감을 생성하고{' '}
               <strong>SVG · 2배 고화질 PNG</strong>로 바로 저장할 수 있습니다.
             </p>
@@ -287,8 +287,8 @@ export default function ImageStudioTab() {
                 engine === 'free_svg' ? 'text-white/80' : 'text-stone-500'
               }`}
             >
-              Gemini 2.5 Flash 기반 · 논문 모식도, 흐름도, 투명 배경 벡터 도감
-              생성 (SVG + 고화질 PNG 저장)
+              최신 Gemini Flash 자동 연결 · 논문 모식도, 흐름도, 투명 배경 벡터
+              도감 생성 (SVG + 고화질 PNG 저장)
             </p>
           </button>
 

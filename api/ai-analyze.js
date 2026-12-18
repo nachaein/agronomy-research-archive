@@ -5,7 +5,79 @@
 const FIREBASE_PROJECT_ID = 'agronomy-project-3fcb6'
 const FIREBASE_API_KEY = 'AIzaSyAKnyrZfaoIpDTJl461WXKHrZ1HZCYX3B8'
 const PRIMARY_ADMIN_EMAIL = 'jasmonicacid@gmail.com'
-const GEMINI_MODEL = 'gemini-2.5-flash'
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-flash-latest',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+]
+
+async function discoverLiveFlashModel(apiKey) {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
+        apiKey
+      )}`
+    )
+    if (!res.ok) return null
+    const data = await res.json()
+    const models = data?.models || []
+    const flashCandidate = models.find(
+      (m) =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes('generateContent') &&
+        /gemini/i.test(m.name || '') &&
+        /flash/i.test(m.name || '') &&
+        !/image|tts|audio|live|thinking/i.test(m.name || '')
+    )
+    return flashCandidate ? flashCandidate.name.replace(/^models\//, '') : null
+  } catch {
+    return null
+  }
+}
+
+async function callGeminiWithFallback(apiKey, payload) {
+  let lastStatus = 502
+  let lastErr = ''
+
+  for (const model of GEMINI_FALLBACK_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    if (res.ok) {
+      return { ok: true, model, data: await res.json() }
+    }
+    lastStatus = res.status
+    lastErr = await res.text()
+    if (res.status !== 404) {
+      return { ok: false, status: lastStatus, errorText: lastErr, model }
+    }
+  }
+
+  // Dynamic model discovery fallback if all static names returned 404
+  const discovered = await discoverLiveFlashModel(apiKey)
+  if (discovered && !GEMINI_FALLBACK_MODELS.includes(discovered)) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${discovered}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    if (res.ok) {
+      return { ok: true, model: discovered, data: await res.json() }
+    }
+    lastStatus = res.status
+    lastErr = await res.text()
+  }
+
+  return { ok: false, status: lastStatus, errorText: lastErr }
+}
 
 async function verifyFirebaseUser(idToken) {
   const res = await fetch(
@@ -172,9 +244,9 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       configured,
-      model: GEMINI_MODEL,
+      model: GEMINI_FALLBACK_MODELS[0],
       message: configured
-        ? 'Gemini 서버리스 API가 정상 연결되어 있습니다.'
+        ? 'Gemini 서버리스 API(최신 무료 Flash 자동 연결)가 정상 연결되어 있습니다.'
         : 'Vercel 환경변수에 GEMINI_API_KEY가 아직 등록되지 않았습니다.',
     })
   }
@@ -220,31 +292,22 @@ export default async function handler(req, res) {
     const mode = body.mode || 'followup_tasks'
     const prompt = buildPrompt(mode, body.context)
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`
-
-    const geminiRes = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.35,
-          responseMimeType: 'application/json',
-        },
-      }),
+    const geminiOutcome = await callGeminiWithFallback(apiKey, {
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.35,
+        responseMimeType: 'application/json',
+      },
     })
 
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text()
-      console.error('Gemini API error:', geminiRes.status, errText)
-      return res.status(502).json({
-        error: `Gemini API 호출에 실패했습니다 (HTTP ${geminiRes.status}). API 키 유효성 또는 무료 할당량을 확인해 주세요.`,
+    if (!geminiOutcome.ok) {
+      console.error('Gemini API error:', geminiOutcome.status, geminiOutcome.errorText)
+      return res.status(geminiOutcome.status === 429 ? 429 : 502).json({
+        error: `Gemini API 호출에 실패했습니다 (HTTP ${geminiOutcome.status}). API 키 유효성 또는 무료 할당량을 확인해 주세요.`,
       })
     }
 
-    const geminiData = await geminiRes.json()
+    const geminiData = geminiOutcome.data
     const rawText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || ''
 
     let parsed
@@ -265,7 +328,7 @@ export default async function handler(req, res) {
       ok: true,
       analyzedAt: new Date().toISOString(),
       analyzedBy: user.email,
-      model: GEMINI_MODEL,
+      model: geminiOutcome.model,
       result: parsed,
     })
   } catch (err) {

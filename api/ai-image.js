@@ -8,8 +8,79 @@
 const FIREBASE_PROJECT_ID = 'agronomy-project-3fcb6'
 const FIREBASE_API_KEY = 'AIzaSyAKnyrZfaoIpDTJl461WXKHrZ1HZCYX3B8'
 const PRIMARY_ADMIN_EMAIL = 'jasmonicacid@gmail.com'
-const FREE_SVG_MODEL = 'gemini-2.5-flash'
+const FREE_SVG_FALLBACK_MODELS = [
+  'gemini-flash-latest',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+]
 const NANO_BANANA_MODEL = 'gemini-nano-banana-3'
+
+async function discoverLiveFlashModel(apiKey) {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(
+        apiKey
+      )}`
+    )
+    if (!res.ok) return null
+    const data = await res.json()
+    const models = data?.models || []
+    const flashCandidate = models.find(
+      (m) =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes('generateContent') &&
+        /gemini/i.test(m.name || '') &&
+        /flash/i.test(m.name || '') &&
+        !/image|tts|audio|live|thinking/i.test(m.name || '')
+    )
+    return flashCandidate ? flashCandidate.name.replace(/^models\//, '') : null
+  } catch {
+    return null
+  }
+}
+
+async function callFreeFlashWithFallback(apiKey, payload) {
+  let lastStatus = 502
+  let lastErr = ''
+
+  for (const model of FREE_SVG_FALLBACK_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    if (res.ok) {
+      return { ok: true, model, data: await res.json() }
+    }
+    lastStatus = res.status
+    lastErr = await res.text()
+    if (res.status !== 404) {
+      return { ok: false, status: lastStatus, errorText: lastErr }
+    }
+  }
+
+  const discovered = await discoverLiveFlashModel(apiKey)
+  if (discovered && !FREE_SVG_FALLBACK_MODELS.includes(discovered)) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${discovered}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    if (res.ok) {
+      return { ok: true, model: discovered, data: await res.json() }
+    }
+    lastStatus = res.status
+    lastErr = await res.text()
+  }
+
+  return { ok: false, status: lastStatus, errorText: lastErr }
+}
 
 const ASPECT_DIMENSIONS = {
   '16:9': { width: 960, height: 540 },
@@ -109,33 +180,24 @@ ${prompt}
    - Draw recognizable, graceful vector shapes for crops (soybean pods & root nodules, corn cobs & stalks, wheat ears & grains), lab equipment, arrows (<defs><marker>), clean flow boxes, subtle gradients (<linearGradient>), and clear visual hierarchy.
    - Never include <script>, event handlers, external image URLs, or <foreignObject>.`
 
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${FREE_SVG_MODEL}:generateContent?key=${encodeURIComponent(
-    apiKey
-  )}`
-
-  const geminiRes = await fetch(geminiUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: svgPrompt }] }],
-      generationConfig: {
-        temperature: 0.45,
-        maxOutputTokens: 8192,
-      },
-    }),
+  const geminiOutcome = await callFreeFlashWithFallback(apiKey, {
+    contents: [{ role: 'user', parts: [{ text: svgPrompt }] }],
+    generationConfig: {
+      temperature: 0.45,
+      maxOutputTokens: 8192,
+    },
   })
 
-  if (!geminiRes.ok) {
-    const errText = await geminiRes.text()
-    console.error('Free SVG Gemini error:', geminiRes.status, errText)
+  if (!geminiOutcome.ok) {
+    console.error('Free SVG Gemini error:', geminiOutcome.status, geminiOutcome.errorText)
     return {
       ok: false,
-      status: 502,
-      error: `무료 SVG 도해 생성 호출에 실패했습니다 (HTTP ${geminiRes.status}). 잠시 후 다시 시도해 주세요.`,
+      status: geminiOutcome.status === 429 ? 429 : 502,
+      error: `무료 SVG 도해 생성 호출에 실패했습니다 (HTTP ${geminiOutcome.status}). 잠시 후 다시 시도해 주세요.`,
     }
   }
 
-  const data = await geminiRes.json()
+  const data = geminiOutcome.data
   const rawText =
     data?.candidates?.[0]?.content?.parts
       ?.map((p) => p.text || '')
@@ -154,11 +216,11 @@ ${prompt}
   const base64Svg = Buffer.from(cleanSvg, 'utf-8').toString('base64')
   return {
     ok: true,
-    model: `${FREE_SVG_MODEL} (무료 학술 SVG)`,
+    model: `${geminiOutcome.model} (무료 학술 SVG)`,
     mimeType: 'image/svg+xml',
     imageDataUrl: `data:image/svg+xml;base64,${base64Svg}`,
     svgCode: cleanSvg,
-    caption: '무료 티어 Gemini 2.5 Flash로 생성된 고해상도 벡터(SVG) 학술 도해입니다. SVG 또는 PNG로 다운로드해 PPT·논문에 바로 활용하세요.',
+    caption: `무료 티어 ${geminiOutcome.model}로 생성된 고해상도 벡터(SVG) 학술 도해입니다. SVG 또는 PNG로 다운로드해 PPT·논문에 바로 활용하세요.`,
   }
 }
 
@@ -260,9 +322,9 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       configured,
-      model: `${FREE_SVG_MODEL} (무료 SVG) / ${NANO_BANANA_MODEL}`,
+      model: `${FREE_SVG_FALLBACK_MODELS[0]} (무료 SVG) / ${NANO_BANANA_MODEL}`,
       message: configured
-        ? 'AI 시각화 서버리스 API(무료 학술 SVG 모드)가 정상 연결되어 있습니다.'
+        ? 'AI 시각화 서버리스 API(최신 무료 Flash SVG 모드)가 정상 연결되어 있습니다.'
         : 'Vercel 환경변수에 GEMINI_API_KEY가 아직 등록되지 않았습니다.',
     })
   }
