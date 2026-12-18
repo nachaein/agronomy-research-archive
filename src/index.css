@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Noto Serif KR", Georgia, serif;
+  --color-forest-50: #f2f7f4;
+  --color-forest-100: #dfece4;
+  --color-forest-200: #c0d9ca;
+  --color-forest-600: #2b6349;
+  --color-forest-700: #214e3a;
+  --color-forest-800: #1b4332;
+  --color-forest-900: #133124;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8faf8;
+    color: #1c2420;
+  }
+}
