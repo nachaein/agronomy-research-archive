@@ -13,6 +13,12 @@ import {
   Database,
   Loader2,
 } from 'lucide-react'
+import {
+  BotanicalHeroBackdrop,
+  CropCardWatermark,
+  FOCUS_CROPS,
+  getCropTypeForItem,
+} from './CropMotifs'
 
 const EMPTY_FORM = {
   title: '',
@@ -199,31 +205,59 @@ export default function ResearchTab({
   return (
     <section className="space-y-6">
       {/* Intro Banner */}
-      <div className="rounded-2xl border border-forest-200/70 bg-white p-6 shadow-2xs sm:p-7">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-50 px-3 py-1 text-xs font-semibold text-forest-800">
+      <div className="relative overflow-hidden rounded-2xl border border-forest-200/80 bg-white p-6 shadow-2xs sm:p-7">
+        {/* Subtle Botanical Illustration Backdrop (Soybean, Corn, Wheat) */}
+        <BotanicalHeroBackdrop className="pointer-events-none absolute -top-2 -right-3 hidden h-48 w-auto opacity-90 md:block lg:right-2" />
+
+        <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+          <div className="space-y-2 md:max-w-xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-forest-200/70 bg-forest-50 px-3 py-1 text-xs font-semibold text-forest-800">
               <FileText className="h-3.5 w-3.5" />
               클라우드 학술 자료 저장소
             </span>
             <h2 className="font-serif text-2xl font-bold text-stone-900">
               연구 자료 아카이브
             </h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-stone-600">
-              작물 육종, 토양 생태, 정밀농업, 스마트팜 분야의 핵심 연구 요약과
-              외부 논문·Google Drive 링크를 한곳에 정리했습니다.
+            <p className="text-sm leading-relaxed text-stone-600">
+              콩·옥수수·밀 등 주요 식량작물과 작물 육종, 토양 생태, 정밀농업
+              분야의 핵심 연구 요약과 외부 논문·Google Drive 링크를 한곳에
+              정리했습니다.
             </p>
+
+            {/* Major Research Crops Quick Filter Chips */}
+            <div className="flex flex-wrap items-center gap-2 pt-1.5">
+              {FOCUS_CROPS.map(({ id, name, scientific, query, Icon, pillStyle, activeStyle }) => {
+                const isActive = searchQuery.trim() === query
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setSearchQuery(isActive ? '' : query)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                      isActive ? activeStyle : pillStyle
+                    }`}
+                    title={`${name}(${scientific}) 관련 자료 필터링`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{name}</span>
+                    <span className={`hidden text-[11px] font-normal italic sm:inline ${isActive ? 'text-white/80' : 'opacity-70'}`}>
+                      {scientific}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-3 md:rounded-2xl md:bg-white/85 md:p-2 md:backdrop-blur-xs">
             <div className="flex items-center gap-2.5 text-xs text-stone-500">
-              <div className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-center">
+              <div className="rounded-xl border border-stone-200 bg-stone-50/90 px-3.5 py-2 text-center">
                 <div className="text-lg font-bold text-forest-800">
                   {items.length}
                 </div>
                 <div>등록 자료</div>
               </div>
-              <div className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-center">
+              <div className="rounded-xl border border-stone-200 bg-stone-50/90 px-3.5 py-2 text-center">
                 <div className="text-lg font-bold text-forest-800">
                   {Math.max(0, allTags.length - 1)}
                 </div>
@@ -408,7 +442,7 @@ export default function ResearchTab({
         )}
 
         {/* Search & Tag Filter Bar */}
-        <div className="mt-6 space-y-4 border-t border-stone-100 pt-5">
+        <div className="relative z-10 mt-6 space-y-4 border-t border-stone-100 bg-white/90 pt-5 backdrop-blur-xs">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
             <input
@@ -547,12 +581,20 @@ export default function ResearchTab({
         </div>
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
-          {filteredItems.map((item) => (
-            <article
-              key={item.id}
-              className="group flex flex-col justify-between rounded-2xl border border-stone-200/90 bg-white p-6 shadow-2xs transition hover:border-forest-600/40 hover:shadow-md"
-            >
-              <div>
+          {filteredItems.map((item, idx) => {
+            const cropType = getCropTypeForItem(item, idx)
+            return (
+              <article
+                key={item.id}
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-6 shadow-2xs transition hover:border-forest-600/40 hover:shadow-md"
+              >
+                {/* Subtle Crop Botanical Watermark */}
+                <CropCardWatermark
+                  type={cropType}
+                  className="pointer-events-none absolute -right-2 -bottom-2 h-20 w-20 transition-transform duration-300 group-hover:scale-105"
+                />
+
+                <div className="relative z-10">
                 {/* Meta Row */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2">
@@ -624,7 +666,7 @@ export default function ResearchTab({
 
               {/* External Links */}
               {(item.links || []).length > 0 && (
-                <div className="mt-6 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
+                <div className="relative z-10 mt-6 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
                   {item.links.map((link, idx) => {
                     const isDrive = link.type === 'drive'
                     return (
@@ -635,7 +677,7 @@ export default function ResearchTab({
                         rel="noopener noreferrer"
                         className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
                           isDrive
-                            ? 'border border-stone-200 bg-white text-stone-700 hover:border-forest-600/40 hover:bg-forest-50 hover:text-forest-800'
+                            ? 'border border-stone-200 bg-white/95 text-stone-700 hover:border-forest-600/40 hover:bg-forest-50 hover:text-forest-800'
                             : 'bg-forest-800 text-white hover:bg-forest-900'
                         }`}
                       >
@@ -650,8 +692,9 @@ export default function ResearchTab({
                   })}
                 </div>
               )}
-            </article>
-          ))}
+              </article>
+            )
+          })}
         </div>
       )}
     </section>

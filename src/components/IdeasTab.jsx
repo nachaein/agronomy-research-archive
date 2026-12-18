@@ -11,6 +11,12 @@ import {
   Lock,
 } from 'lucide-react'
 import { IDEA_CATEGORIES } from '../data/sampleData'
+import {
+  BotanicalHeroBackdrop,
+  SoybeanIcon,
+  CornIcon,
+  WheatIcon,
+} from './CropMotifs'
 
 const CATEGORY_BADGE_STYLES = {
   강의: 'bg-emerald-50 text-emerald-800 border-emerald-200/70',
@@ -126,24 +132,40 @@ export default function IdeasTab({
   return (
     <section className="space-y-6">
       {/* Intro */}
-      <div className="rounded-2xl border border-forest-200/70 bg-white p-6 shadow-2xs sm:p-7">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-50 px-3 py-1 text-xs font-semibold text-forest-800">
+      <div className="relative overflow-hidden rounded-2xl border border-forest-200/80 bg-white p-6 shadow-2xs sm:p-7">
+        <BotanicalHeroBackdrop className="pointer-events-none absolute -right-4 -bottom-4 hidden h-48 w-auto opacity-85 md:block lg:right-2" />
+
+        <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="md:max-w-xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-forest-200/70 bg-forest-50 px-3 py-1 text-xs font-semibold text-forest-800">
               <Lightbulb className="h-3.5 w-3.5" />
               클라우드 콘텐츠 메모장
             </span>
             <h2 className="mt-2 font-serif text-2xl font-bold text-stone-900">
               콘텐츠 아이디어·초고
             </h2>
-            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-stone-600">
-              강의 주제, 대중 칼럼, 랩미팅 발표, 교육 영상 아이디어를
-              클라우드에 안전하게 기록하고 공유하는 공간입니다.
+            <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+              콩·옥수수·밀 연구와 연결된 강의 주제, 대중 칼럼, 랩미팅 발표,
+              교육 영상 아이디어를 클라우드에 안전하게 기록하고 공유하는
+              공간입니다.
             </p>
+            <div className="mt-3 flex items-center gap-3 text-xs text-stone-500">
+              <span className="inline-flex items-center gap-1 text-forest-800">
+                <SoybeanIcon className="h-4 w-4" /> 콩
+              </span>
+              <span className="text-stone-300">·</span>
+              <span className="inline-flex items-center gap-1 text-wheat-600">
+                <CornIcon className="h-4 w-4" /> 옥수수
+              </span>
+              <span className="text-stone-300">·</span>
+              <span className="inline-flex items-center gap-1 text-wheat-600">
+                <WheatIcon className="h-4 w-4" /> 밀
+              </span>
+            </div>
           </div>
 
           {!isAdmin && (
-            <div className="inline-flex items-center gap-1.5 self-start rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-500 sm:self-auto">
+            <div className="inline-flex items-center gap-1.5 self-start rounded-xl border border-stone-200 bg-white/90 px-3 py-2 text-xs text-stone-500 backdrop-blur-xs sm:self-auto">
               <Lock className="h-3.5 w-3.5" />
               <span>열람 전용 · 관리자 로그인 후 작성 가능</span>
             </div>

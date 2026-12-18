@@ -1,5 +1,4 @@
 import {
-  Sprout,
   BookOpen,
   PenLine,
   LogIn,
@@ -7,6 +6,7 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-react'
+import { CropTriadEmblem } from './CropMotifs'
 
 export default function Navbar({
   activeTab,
@@ -41,15 +41,15 @@ export default function Navbar({
           {/* Top row on mobile: Brand + Auth */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forest-800 text-white shadow-xs">
-                <Sprout className="h-5 w-5" strokeWidth={2} />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-forest-800 text-white shadow-xs ring-1 ring-wheat-200/40">
+                <CropTriadEmblem className="h-8 w-8" />
               </div>
               <div>
                 <h1 className="font-serif text-lg font-bold tracking-tight text-stone-900 sm:text-xl">
                   농학연구 아카이브
                 </h1>
                 <p className="text-xs font-medium tracking-wide text-stone-500">
-                  Agronomy Research &amp; Content Archive
+                  콩 · 옥수수 · 밀 | Crop Science Archive
                 </p>
               </div>
             </div>

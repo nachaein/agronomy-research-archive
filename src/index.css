@@ -10,12 +10,19 @@
   --color-forest-700: #214e3a;
   --color-forest-800: #1b4332;
   --color-forest-900: #133124;
+  --color-wheat-50: #fdf9ef;
+  --color-wheat-100: #f7ecd2;
+  --color-wheat-200: #ebd6a4;
+  --color-wheat-500: #c6922d;
+  --color-wheat-600: #a8761c;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #f8faf8;
+    background-color: #f8faf7;
+    background-image: radial-gradient(rgba(27, 67, 50, 0.045) 1px, transparent 1px);
+    background-size: 24px 24px;
     color: #1c2420;
   }
 }

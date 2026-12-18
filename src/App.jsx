@@ -16,6 +16,7 @@ import { auth, db, googleProvider, isAdminUser } from './firebase'
 import Navbar from './components/Navbar'
 import ResearchTab from './components/ResearchTab'
 import IdeasTab from './components/IdeasTab'
+import { SoybeanIcon, CornIcon, WheatIcon } from './components/CropMotifs'
 import { SAMPLE_RESEARCH_ITEMS, SAMPLE_IDEAS } from './data/sampleData'
 
 export default function App() {
@@ -249,11 +250,18 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-stone-200/80 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-stone-500 sm:flex-row sm:px-6 lg:px-8">
-          <p className="font-medium text-stone-600">
-            농학연구 아카이브 · Agronomy Research Archive
-          </p>
+      <footer className="border-t border-stone-200/80 bg-white/95">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-stone-500 sm:flex-row sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-1">
+              <SoybeanIcon className="h-4 w-4 text-forest-700" />
+              <CornIcon className="h-4 w-4 text-wheat-600" />
+              <WheatIcon className="h-4 w-4 text-wheat-600" />
+            </div>
+            <p className="font-medium text-stone-600">
+              농학연구 아카이브 · 콩·옥수수·밀 작물학 연구실
+            </p>
+          </div>
           <p>Firebase Cloud Firestore 실시간 연동 버전</p>
         </div>
       </footer>
