@@ -1,0 +1,163 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the Agronomy Research Archive (농학연구 아카이브) web app:
+//
+// Collection: research_items
+// Document ID: auto-generated or custom string ID ({itemId})
+// Access: Public read (no PII); Admin-only create/update/delete
+// Fields:
+//   - title: string (required, 1..200 chars) - Research item title
+//   - category: string (required, 1..50 chars) - Research discipline/category
+//   - year: string (required, 1..10 chars) - Publication or project year
+//   - lab: string (required, 0..100 chars) - Laboratory or research team name (may be empty)
+//   - summary: string (required, 1..5000 chars) - Research abstract/summary
+//   - tags: list (required, size <= 20) - Keyword tag strings
+//   - links: list (required, size <= 10) - External resource link objects
+//   - createdAt: timestamp (required, immutable on update) - Creation timestamp
+//   - updatedAt: timestamp (required) - Last update timestamp
+//
+// Collection: ideas
+// Document ID: auto-generated or custom string ID ({ideaId})
+// Access: Public read (no PII); Admin-only create/update/delete
+// Fields:
+//   - category: string (required, 1..30 chars) - Content type (e.g., 강의, 칼럼, 랩미팅, 영상)
+//   - title: string (required, 1..200 chars) - Idea or draft title
+//   - content: string (required, 1..10000 chars) - Draft notes or body content
+//   - date: string (required, 1..20 chars) - Display date string (e.g., YYYY-MM-DD)
+//   - createdAt: timestamp (required, immutable on update) - Creation timestamp
+//   - updatedAt: timestamp (required) - Last update timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from a signed-in user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the user is the designated Google-verified admin
+    function isAdmin() {
+      return isAuthenticated() &&
+        'email' in request.auth.token &&
+        request.auth.token.email == 'jasmonicacid@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    // Ensure the document contains all required fields
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Ensure the document contains no extra/unknown fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that a field is a string within [minLen, maxLen]
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // Validate that a field is a list within maxSize
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // Ensure specified immutable fields were not modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidResearchItem(data) {
+      let allowedFields = [
+        'title',
+        'category',
+        'year',
+        'lab',
+        'summary',
+        'tags',
+        'links',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        validStringLength('title', 1, 200) &&
+        validStringLength('category', 1, 50) &&
+        validStringLength('year', 1, 10) &&
+        validStringLength('lab', 0, 100) &&
+        validStringLength('summary', 1, 5000) &&
+        isValidList(data.tags, 20) &&
+        isValidList(data.links, 10) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIdea(data) {
+      let allowedFields = [
+        'category',
+        'title',
+        'content',
+        'date',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        validStringLength('category', 1, 30) &&
+        validStringLength('title', 1, 200) &&
+        validStringLength('content', 1, 10000) &&
+        validStringLength('date', 1, 20) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public research archive items (read-only for visitors, admin-only writes)
+    match /research_items/{itemId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidResearchItem(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidResearchItem(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Public content ideas & drafts (read-only for visitors, admin-only writes)
+    match /ideas/{ideaId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidIdea(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidIdea(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Default deny for all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
