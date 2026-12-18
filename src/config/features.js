@@ -3,6 +3,7 @@ import {
   ClipboardList,
   BookOpen,
   Sparkles,
+  Image,
   PenLine,
   ShieldCheck,
 } from 'lucide-react'
@@ -53,6 +54,15 @@ export const APP_MODULES = [
     icon: Sparkles,
     minRole: 'member',
     countKey: 'meetings',
+    privateBadge: true,
+  },
+  {
+    id: 'studio',
+    label: 'AI 시각화·도해',
+    shortLabel: 'AI 시각화',
+    description: 'gemini-nano-banana-3로 논문 모식도, 투명 배경 작물 도감, 강의·칼럼 일러스트를 생성합니다.',
+    icon: Image,
+    minRole: 'member',
     privateBadge: true,
   },
   {

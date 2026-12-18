@@ -26,6 +26,7 @@ import TopicsTab from './components/TopicsTab'
 import TasksTab from './components/TasksTab'
 import ResearchTab from './components/ResearchTab'
 import MeetingsAiTab from './components/MeetingsAiTab'
+import ImageStudioTab from './components/ImageStudioTab'
 import IdeasTab from './components/IdeasTab'
 import LabAdminTab from './components/LabAdminTab'
 import { SoybeanIcon, CornIcon, WheatIcon } from './components/CropMotifs'
@@ -663,6 +664,8 @@ export default function App() {
             onSeedSamples={handleSeedMeetings}
           />
         )}
+
+        {activeTab === 'studio' && isMember && <ImageStudioTab />}
 
         {activeTab === 'ideas' && (
           <IdeasTab

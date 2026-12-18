@@ -461,8 +461,9 @@ export default function LabAdminTab({
             <p className="mt-1.5 text-stone-600">
               Gemini API 키는 <code className="rounded bg-white px-1">src/</code>
               코드나 GitHub에 절대 저장하지 않고, Vercel 서버리스 함수(
-              <code className="rounded bg-white px-1">/api/ai-analyze</code>)의
-              환경변수에만 보관합니다.
+              <code className="rounded bg-white px-1">/api/ai-analyze</code>,{' '}
+              <code className="rounded bg-white px-1">/api/ai-image</code> ·{' '}
+              <strong>gemini-nano-banana-3</strong>)의 환경변수에만 보관합니다.
             </p>
           </div>
 
