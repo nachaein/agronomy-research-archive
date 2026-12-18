@@ -9,20 +9,12 @@ import {
   AlertTriangle,
   Lock,
   Layers,
+  FileCode2,
 } from 'lucide-react'
 import { auth } from '../firebase'
 import { SoybeanIcon, CornIcon, WheatIcon } from './CropMotifs'
 
 const AGRONOMY_PRESETS = [
-  {
-    id: 'botanical-triad',
-    title: '콩·옥수수·밀 식물학 도감 (투명 배경)',
-    crop: '콩',
-    aspectRatio: '1:1',
-    background: 'transparent',
-    prompt:
-      'Clean scientific botanical illustration of a soybean pod with leaves (Glycine max), a golden corn cob with green husks (Zea mays), and a slender wheat ear (Triticum aestivum) arranged harmoniously. Fine academic herbarium line art with subtle deep green and warm wheat-gold watercolor wash, crisp white highlights, isolated on a clean transparent background, no text.',
-  },
   {
     id: 'soybean-diagram',
     title: '콩 습해 스트레스 생리 모식도',
@@ -30,35 +22,45 @@ const AGRONOMY_PRESETS = [
     aspectRatio: '16:9',
     background: 'opaque',
     prompt:
-      'Clean minimalist academic graphical abstract comparing healthy soybean plant roots with abundant nitrogen-fixing nodules on the left versus waterlogged heat-stressed soybean roots on the right, clean white laboratory background, refined forest green and warm earth tones, modern scientific journal illustration style, uncluttered layout, no messy text.',
+      '논문 발표용 학술 모식도: 왼쪽에는 정상 재배 환경의 건강한 콩(Glycine max) 식물체(풍부한 뿌리혹, 높은 광합성 효율 Fv/Fm, 정상 꼬투리 결실)를, 오른쪽에는 과습·고온 스트레스 환경의 콩(뿌리혹 활성 저하, 잎 황화, 수량 감소)을 깔끔하게 대비해 보여주고, 중앙에 핵심 생리 변화 화살표와 한글 라벨을 배치해 주세요.',
   },
   {
     id: 'corn-drone',
-    title: '드론 기반 옥수수 정밀농업 개념도',
+    title: '드론 옥수수 질소 진단 워크플로우',
     crop: '옥수수',
     aspectRatio: '16:9',
     background: 'opaque',
     prompt:
-      'Modern scientific editorial illustration of an agricultural multispectral drone scanning an experimental corn field (Zea mays) from above, showing subtle translucent green-to-gold NDVI vegetation health mapping bands over neat crop rows, bright clean daylight, trustworthy agronomy university research aesthetic.',
+      '정밀농업 연구 모식도: 옥수수(Zea mays) 포장에서 1) 다분광 드론 촬영 → 2) NDVI·NDRE 식생지수 추출 → 3) 엽록소(SPAD) 실측 매칭 → 4) 적정 질소 추비 처방으로 이어지는 4단계 연구 워크플로우 다이어그램을 깔끔한 화이트·딥그린·골드 톤으로 그려 주세요.',
   },
   {
-    id: 'wheat-column',
-    title: '국산 밀·토양 건강 칼럼 커버 일러스트',
+    id: 'wheat-quality',
+    title: '국산 밀 등숙기 고온·품질 비교 도해',
     crop: '밀',
     aspectRatio: '4:3',
     background: 'opaque',
     prompt:
-      'Warm minimalist magazine editorial illustration of golden Korean wheat spikes (Triticum aestivum) growing from rich healthy dark soil with subtle roots and beneficial soil ecosystem details below ground, calm white and deep botanical green color palette, high-resolution scholarly style.',
+      '국산 밀(Triticum aestivum) 등숙기 적정 온도 조건과 고온·건조 스트레스 조건에서 이삭 발달, 천립중, 종실 단백질 함량 및 글루텐 제분 적성 차이를 한눈에 보여주는 학술 세미나용 인포그래픽 모식도를 만들어 주세요.',
+  },
+  {
+    id: 'botanical-triad',
+    title: '콩·옥수수·밀 보태니컬 도감 (투명 배경)',
+    crop: '콩',
+    aspectRatio: '1:1',
+    background: 'transparent',
+    prompt:
+      '강의 슬라이드 표지용 투명 배경 보태니컬 벡터 일러스트: 콩 꼬투리와 잎(Glycine max), 껍질에 싸인 옥수수 이삭(Zea mays), 까끄라기가 살아있는 황금빛 밀 이삭(Triticum aestivum) 세 작물을 우아한 식물학 도감 선화와 은은한 딥그린·밀빛 골드 채색으로 조화롭게 배치해 주세요.',
   },
 ]
 
 export default function ImageStudioTab() {
+  const [engine, setEngine] = useState('free_svg')
   const [prompt, setPrompt] = useState(AGRONOMY_PRESETS[0].prompt)
-  const [aspectRatio, setAspectRatio] = useState('1:1')
+  const [aspectRatio, setAspectRatio] = useState('16:9')
   const [imageSize, setImageSize] = useState('1K')
-  const [background, setBackground] = useState('transparent')
+  const [background, setBackground] = useState('opaque')
 
-  // Optional reference image for editing
+  // Optional reference image (only used in Nano Banana 3 paid mode)
   const [refPreview, setRefPreview] = useState('')
   const [refBase64, setRefBase64] = useState('')
   const [refMimeType, setRefMimeType] = useState('')
@@ -105,7 +107,7 @@ export default function ImageStudioTab() {
   const handleGenerate = async (e) => {
     e.preventDefault()
     if (!prompt.trim()) {
-      setError('생성하거나 편집할 이미지 설명을 입력해 주세요.')
+      setError('생성할 연구 도해나 일러스트 설명을 입력해 주세요.')
       return
     }
 
@@ -127,12 +129,15 @@ export default function ImageStudioTab() {
           Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({
+          engine,
           prompt: prompt.trim(),
           aspectRatio,
           imageSize,
           background,
-          referenceImageBase64: refBase64 || undefined,
-          referenceMimeType: refMimeType || undefined,
+          referenceImageBase64:
+            engine === 'nano_banana_3' && refBase64 ? refBase64 : undefined,
+          referenceMimeType:
+            engine === 'nano_banana_3' && refMimeType ? refMimeType : undefined,
         }),
       })
 
@@ -140,20 +145,22 @@ export default function ImageStudioTab() {
       if (!res.ok) {
         setError(
           data.error ||
-            'Nano Banana 3 서버리스 API(/api/ai-image) 호출에 실패했습니다. Vercel 배포 주소와 GEMINI_API_KEY를 확인해 주세요.'
+            'AI 시각화 서버리스 API(/api/ai-image) 호출에 실패했습니다. Vercel 배포 주소와 GEMINI_API_KEY를 확인해 주세요.'
         )
         return
       }
 
       const item = {
         id: Date.now(),
+        engine: data.engine || engine,
         imageDataUrl: data.imageDataUrl,
+        svgCode: data.svgCode || '',
         caption: data.caption || '',
         prompt: prompt.trim(),
         aspectRatio,
         imageSize,
         background,
-        model: data.model || 'gemini-nano-banana-3',
+        model: data.model || 'gemini-2.5-flash',
       }
       setCurrentResult(item)
       setHistory((prev) => [item, ...prev].slice(0, 6))
@@ -166,17 +173,59 @@ export default function ImageStudioTab() {
     }
   }
 
-  const handleDownload = (item) => {
-    if (!item?.imageDataUrl) return
+  const handleDownloadSvg = (item) => {
+    if (!item?.svgCode) return
+    const blob = new Blob([item.svgCode], {
+      type: 'image/svg+xml;charset=utf-8',
+    })
+    const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
-    link.href = item.imageDataUrl
-    const ext = item.imageDataUrl.includes('image/jpeg') ? 'jpg' : 'png'
-    link.download = `agronomy-nano-banana-3-${new Date()
-      .toISOString()
-      .slice(0, 10)}.${ext}`
+    link.href = url
+    link.download = `agronomy-diagram-${new Date().toISOString().slice(0, 10)}.svg`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const handleDownloadPng = (item) => {
+    if (!item?.imageDataUrl) return
+
+    // If already raster PNG/JPEG (Nano Banana 3), download directly
+    if (!item.imageDataUrl.startsWith('data:image/svg+xml')) {
+      const link = document.createElement('a')
+      link.href = item.imageDataUrl
+      link.download = `agronomy-visual-${new Date().toISOString().slice(0, 10)}.png`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      return
+    }
+
+    // Convert SVG to crisp 2x high-resolution PNG via offscreen Canvas
+    const img = new window.Image()
+    img.onload = () => {
+      const scale = 2
+      const canvas = document.createElement('canvas')
+      canvas.width = (img.naturalWidth || 960) * scale
+      canvas.height = (img.naturalHeight || 540) * scale
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      if (item.background !== 'transparent') {
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+      }
+      ctx.scale(scale, scale)
+      ctx.drawImage(img, 0, 0)
+      const pngUrl = canvas.toDataURL('image/png')
+      const link = document.createElement('a')
+      link.href = pngUrl
+      link.download = `agronomy-diagram-2x-${new Date().toISOString().slice(0, 10)}.png`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+    }
+    img.src = item.imageDataUrl
   }
 
   return (
@@ -187,31 +236,103 @@ export default function ImageStudioTab() {
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-800 px-3 py-1 text-xs font-semibold text-white">
               <Sparkles className="h-3.5 w-3.5" />
-              Powered by gemini-nano-banana-3
+              무료 학술 SVG 도해 · Nano Banana 3 지원
             </span>
             <h2 className="mt-2.5 font-serif text-2xl font-bold text-stone-900">
-              AI 연구 시각화·도해 스튜디오 (Nano Banana 3)
+              AI 연구 시각화·도해 스튜디오
             </h2>
             <p className="mt-1 max-w-2xl text-sm leading-relaxed text-stone-600">
-              논문 Graphical Abstract, 강의 슬라이드용 <strong>투명 배경</strong>{' '}
-              작물 도감, 대중 칼럼 일러스트를{' '}
-              <code className="rounded bg-white px-1.5 py-0.5 text-xs font-semibold text-forest-800">
-                gemini-nano-banana-3
-              </code>
-              로 바로 생성·편집하고 PNG로 저장할 수 있습니다.
+              결제 카드 없이 <strong>무료 티어(Gemini 2.5 Flash)</strong>로
+              확대해도 깨지지 않는 학술 모식도·보태니컬 도감을 생성하고{' '}
+              <strong>SVG · 2배 고화질 PNG</strong>로 바로 저장할 수 있습니다.
             </p>
           </div>
 
           <span className="inline-flex items-center gap-1 self-start rounded-xl border border-forest-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-forest-800">
             <Lock className="h-3 w-3" />
-            서버리스 보안 호출 · 무료 Storage 불필요
+            서버리스 보안 호출 · 100% 무료 모드 기본
           </span>
+        </div>
+
+        {/* Engine Switcher */}
+        <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEngine('free_svg')
+              setError('')
+            }}
+            className={`rounded-xl border p-3.5 text-left transition ${
+              engine === 'free_svg'
+                ? 'border-forest-800 bg-forest-800 text-white shadow-xs'
+                : 'border-stone-200 bg-white text-stone-800 hover:border-forest-600/40'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold">
+                무료 학술 SVG 도해 (추천 · 무료)
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  engine === 'free_svg'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                Free Tier
+              </span>
+            </div>
+            <p
+              className={`mt-1 text-xs ${
+                engine === 'free_svg' ? 'text-white/80' : 'text-stone-500'
+              }`}
+            >
+              Gemini 2.5 Flash 기반 · 논문 모식도, 흐름도, 투명 배경 벡터 도감
+              생성 (SVG + 고화질 PNG 저장)
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEngine('nano_banana_3')
+              setError('')
+            }}
+            className={`rounded-xl border p-3.5 text-left transition ${
+              engine === 'nano_banana_3'
+                ? 'border-forest-800 bg-forest-800 text-white shadow-xs'
+                : 'border-stone-200 bg-white text-stone-800 hover:border-forest-600/40'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold">
+                Nano Banana 3 (포토·실사 고화질)
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  engine === 'nano_banana_3'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                결제 연결 시
+              </span>
+            </div>
+            <p
+              className={`mt-1 text-xs ${
+                engine === 'nano_banana_3' ? 'text-white/80' : 'text-stone-500'
+              }`}
+            >
+              gemini-nano-banana-3 · AI Studio 결제(Tier 1) 연결 후 사진 편집 및
+              고화질 일러스트 생성
+            </p>
+          </button>
         </div>
 
         {/* Agronomy Presets */}
         <div className="mt-5 border-t border-forest-200/50 pt-4">
           <div className="mb-2.5 text-xs font-semibold text-stone-600">
-            콩·옥수수·밀 연구실 원클릭 추천 프롬프트
+            콩·옥수수·밀 연구실 원클릭 추천 프리셋
           </div>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {AGRONOMY_PRESETS.map((preset) => (
@@ -235,9 +356,7 @@ export default function ImageStudioTab() {
                 </div>
                 <span className="mt-1 text-[11px] text-stone-400">
                   {preset.aspectRatio} ·{' '}
-                  {preset.background === 'transparent'
-                    ? '투명 배경 PNG'
-                    : '일반 배경'}
+                  {preset.background === 'transparent' ? '투명 배경' : '일반 배경'}
                 </span>
               </button>
             ))}
@@ -254,13 +373,13 @@ export default function ImageStudioTab() {
         >
           <div>
             <label
-              htmlFor="nb3-prompt"
+              htmlFor="visual-prompt"
               className="mb-1.5 block text-xs font-bold text-stone-700"
             >
-              이미지 생성 / 편집 설명 (한글·영문 모두 가능) *
+              생성할 연구 도해 / 일러스트 설명 *
             </label>
             <textarea
-              id="nb3-prompt"
+              id="visual-prompt"
               rows={5}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
@@ -269,7 +388,11 @@ export default function ImageStudioTab() {
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div
+            className={`grid gap-2.5 ${
+              engine === 'nano_banana_3' ? 'grid-cols-3' : 'grid-cols-2'
+            }`}
+          >
             <div>
               <label className="mb-1 block text-xs font-semibold text-stone-700">
                 화면 비율
@@ -286,19 +409,21 @@ export default function ImageStudioTab() {
               </select>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-700">
-                해상도
-              </label>
-              <select
-                value={imageSize}
-                onChange={(e) => setImageSize(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 bg-stone-50/70 px-2.5 py-2 text-xs font-semibold focus:border-forest-700 focus:bg-white focus:outline-none"
-              >
-                <option value="1K">1K (빠른 생성)</option>
-                <option value="2K">2K (고화질)</option>
-              </select>
-            </div>
+            {engine === 'nano_banana_3' && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  해상도
+                </label>
+                <select
+                  value={imageSize}
+                  onChange={(e) => setImageSize(e.target.value)}
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50/70 px-2.5 py-2 text-xs font-semibold focus:border-forest-700 focus:bg-white focus:outline-none"
+                >
+                  <option value="1K">1K (빠른 생성)</option>
+                  <option value="2K">2K (고화질)</option>
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-stone-700">
@@ -309,60 +434,70 @@ export default function ImageStudioTab() {
                 onChange={(e) => setBackground(e.target.value)}
                 className="w-full rounded-xl border border-stone-200 bg-stone-50/70 px-2.5 py-2 text-xs font-semibold focus:border-forest-700 focus:bg-white focus:outline-none"
               >
-                <option value="auto">자동</option>
-                <option value="opaque">일반 배경</option>
-                <option value="transparent">투명 배경 (PNG)</option>
+                <option value="opaque">깔끔한 학술 배경</option>
+                <option value="transparent">투명 배경</option>
               </select>
             </div>
           </div>
 
-          {/* Optional Reference Image for Editing */}
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-stone-700">
-              참고 이미지 첨부 (선택 · 기존 사진/스케치 편집용)
-            </label>
-            {refPreview ? (
-              <div className="relative flex items-center gap-3 rounded-xl border border-forest-200 bg-forest-50/40 p-2.5">
-                <img
-                  src={refPreview}
-                  alt="첨부된 참고 이미지"
-                  className="h-14 w-14 rounded-lg object-cover"
-                />
-                <div className="min-w-0 flex-1 text-xs text-stone-600">
-                  <div className="font-semibold text-forest-800">
-                    참고 이미지 첨부됨
-                  </div>
-                  <div className="text-[11px] text-stone-500">
-                    Nano Banana 3가 이 이미지를 바탕으로 편집합니다.
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={clearReferenceImage}
-                  className="rounded-lg p-1 text-stone-400 hover:bg-white hover:text-stone-700"
-                  aria-label="참고 이미지 제거"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50/60 px-4 py-3 text-xs font-medium text-stone-600 transition hover:border-forest-600 hover:bg-forest-50/40">
-                <Upload className="h-4 w-4 text-forest-700" />
-                <span>포장 사진이나 스케치 이미지 첨부 (4MB 이하)</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
+          {engine === 'nano_banana_3' && (
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-stone-700">
+                참고 이미지 첨부 (선택 · Nano Banana 3 편집용)
               </label>
-            )}
-          </div>
+              {refPreview ? (
+                <div className="relative flex items-center gap-3 rounded-xl border border-forest-200 bg-forest-50/40 p-2.5">
+                  <img
+                    src={refPreview}
+                    alt="첨부된 참고 이미지"
+                    className="h-14 w-14 rounded-lg object-cover"
+                  />
+                  <div className="min-w-0 flex-1 text-xs text-stone-600">
+                    <div className="font-semibold text-forest-800">
+                      참고 이미지 첨부됨
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearReferenceImage}
+                    className="rounded-lg p-1 text-stone-400 hover:bg-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50/60 px-4 py-3 text-xs font-medium text-stone-600 hover:border-forest-600">
+                  <Upload className="h-4 w-4 text-forest-700" />
+                  <span>사진·스케치 첨부 (4MB 이하)</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
+          )}
 
           {error && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-              <span>{error}</span>
+            <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <span>{error}</span>
+              </div>
+              {engine === 'nano_banana_3' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEngine('free_svg')
+                    setError('')
+                  }}
+                  className="rounded-lg bg-forest-800 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-forest-900"
+                >
+                  무료 학술 SVG 도해 모드로 전환하기
+                </button>
+              )}
             </div>
           )}
 
@@ -374,12 +509,20 @@ export default function ImageStudioTab() {
             {generating ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Nano Banana 3 이미지 생성 중...</span>
+                <span>
+                  {engine === 'free_svg'
+                    ? '무료 학술 도해(SVG) 생성 중...'
+                    : 'Nano Banana 3 이미지 생성 중...'}
+                </span>
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4" />
-                <span>Nano Banana 3로 이미지 생성</span>
+                <span>
+                  {engine === 'free_svg'
+                    ? '무료 학술 도해 생성하기'
+                    : 'Nano Banana 3로 이미지 생성'}
+                </span>
               </>
             )}
           </button>
@@ -388,20 +531,33 @@ export default function ImageStudioTab() {
         {/* Right: Preview Canvas + Session Gallery */}
         <div className="space-y-4 lg:col-span-7">
           <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs sm:p-6">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
               <div className="flex items-center gap-2 text-sm font-bold text-stone-900">
                 <ImageIcon className="h-4 w-4 text-forest-800" />
                 <span>생성 결과 미리보기</span>
               </div>
+
               {currentResult && (
-                <button
-                  type="button"
-                  onClick={() => handleDownload(currentResult)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-forest-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-forest-900"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>PNG 다운로드</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {currentResult.svgCode && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSvg(currentResult)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-forest-200 bg-forest-50 px-3 py-1.5 text-xs font-semibold text-forest-800 hover:bg-forest-100"
+                    >
+                      <FileCode2 className="h-3.5 w-3.5" />
+                      <span>SVG 다운로드</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPng(currentResult)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-forest-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-forest-900"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>고화질 PNG 저장</span>
+                  </button>
+                </div>
               )}
             </div>
 
@@ -409,10 +565,10 @@ export default function ImageStudioTab() {
               <div className="flex flex-col items-center justify-center py-24 text-center">
                 <Loader2 className="h-8 w-8 animate-spin text-forest-700" />
                 <p className="mt-3 text-sm font-semibold text-stone-700">
-                  gemini-nano-banana-3가 이미지를 그리고 있습니다...
+                  AI가 연구실 맞춤 학술 도해를 그리고 있습니다...
                 </p>
                 <p className="mt-1 text-xs text-stone-400">
-                  해상도에 따라 보통 5~15초 정도 걸립니다.
+                  보통 5~12초 정도 소요됩니다.
                 </p>
               </div>
             ) : currentResult ? (
@@ -432,20 +588,19 @@ export default function ImageStudioTab() {
                 >
                   <img
                     src={currentResult.imageDataUrl}
-                    alt="Nano Banana 3 생성 이미지"
-                    className="max-h-[420px] w-auto rounded-lg object-contain shadow-xs"
+                    alt="AI 생성 학술 도해"
+                    className="max-h-[440px] w-full rounded-lg object-contain"
                   />
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
                   <span className="inline-flex items-center gap-1 font-medium text-forest-800">
                     <Layers className="h-3.5 w-3.5" />
-                    모델: {currentResult.model} · {currentResult.aspectRatio} ·{' '}
-                    {currentResult.imageSize}
+                    모델: {currentResult.model} · {currentResult.aspectRatio}
                   </span>
                   {currentResult.background === 'transparent' && (
                     <span className="rounded bg-forest-50 px-2 py-0.5 text-[11px] font-semibold text-forest-800">
-                      네이티브 투명 배경(RGBA PNG)
+                      투명 배경 지원
                     </span>
                   )}
                 </div>
@@ -464,11 +619,12 @@ export default function ImageStudioTab() {
                   <WheatIcon className="h-8 w-8 text-wheat-600" />
                 </div>
                 <p className="mt-4 text-sm font-semibold text-stone-700">
-                  왼쪽에서 프리셋을 선택하거나 프롬프트를 입력해 보세요
+                  위의 콩·옥수수·밀 프리셋을 클릭하고 [무료 학술 도해 생성하기]를
+                  눌러 보세요!
                 </p>
                 <p className="mt-1 max-w-sm text-xs text-stone-500">
-                  생성된 고화질 이미지는 발표 자료, 논문 모식도, 강의 슬라이드에
-                  바로 다운로드해 활용하실 수 있습니다.
+                  결제 카드 없이 무료 티어로 생성되며, 파워포인트·논문용 SVG와
+                  2배 고화질 PNG로 바로 저장할 수 있습니다.
                 </p>
               </div>
             )}
@@ -478,7 +634,7 @@ export default function ImageStudioTab() {
           {history.length > 1 && (
             <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-2xs">
               <div className="mb-2.5 text-xs font-bold text-stone-600">
-                방금 생성한 이미지 ({history.length})
+                방금 생성한 도해 ({history.length})
               </div>
               <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
                 {history.map((item) => (
@@ -486,7 +642,7 @@ export default function ImageStudioTab() {
                     key={item.id}
                     type="button"
                     onClick={() => setCurrentResult(item)}
-                    className={`overflow-hidden rounded-lg border-2 transition ${
+                    className={`overflow-hidden rounded-lg border-2 bg-stone-50 transition ${
                       currentResult?.id === item.id
                         ? 'border-forest-800'
                         : 'border-stone-200 hover:border-forest-600/50'
@@ -494,8 +650,8 @@ export default function ImageStudioTab() {
                   >
                     <img
                       src={item.imageDataUrl}
-                      alt="이전 생성 이미지"
-                      className="aspect-square w-full object-cover"
+                      alt="이전 생성 도해"
+                      className="aspect-square w-full object-contain p-1"
                     />
                   </button>
                 ))}
