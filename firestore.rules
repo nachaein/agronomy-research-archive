@@ -5,32 +5,127 @@ rules_version = '2';
 // ===============================================================
 //
 // This security rules file assumes the following data structures
-// for the Agronomy Research Archive (농학연구 아카이브) web app:
+// for the 3-tier RBAC Agronomy Lab Management App (작물학 연구실 관리 앱)
+// running on Cloud Firestore (Standard edition, Spark tier):
+//
+// Roles:
+//   - Admin: Verified Google account 'jasmonicacid@gmail.com', OR an active
+//            document in /lab_members/{email} with active == true && role == 'admin'.
+//   - Approved Lab Member: Admin, OR verified Google account with an active
+//            document in /lab_members/{email} with active == true && role in ['admin', 'member'].
+//   - Visitor: Unauthenticated or unapproved signed-in user. May ONLY read
+//            documents explicitly marked visibility == 'public' in
+//            research_items, research_topics, and ideas.
+//
+// Collection: lab_members
+// Document ID: lowercase email address ({memberEmail})
+// Access:
+//   - get: Verified user reading their own doc, or approved Lab Member / Admin
+//   - list: Approved Lab Member / Admin only (visitors denied)
+//   - create/update/delete: Admin only
+// Fields:
+//   - email: string (required, 3..120 chars, valid lowercase email matching memberEmail, immutable)
+//   - name: string (required, 1..80 chars) - Member display name
+//   - role: string (required, enum: 'admin' | 'member') - RBAC role
+//   - position: string (required, 1..50 chars) - Academic position (e.g., 교수, 박사과정, 석사과정, 학부연구생)
+//   - cropFocus: string (required, 1..30 chars) - Crop specialization (e.g., 콩, 옥수수, 밀, 복합/공통)
+//   - active: bool (required) - Whether lab membership is active
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (required)
+//
+// Collection: research_topics
+// Document ID: auto-generated or custom string ID ({topicId})
+// Access:
+//   - read: 'public' -> anyone; 'lab_only' -> Lab Member/Admin; 'admin_only' -> Admin
+//   - create/update: Admin (any visibility) or Lab Member ('lab_only' only; existing doc must also be 'lab_only' on update)
+//   - delete: Admin only
+// Note on PII: For 'public' topics, keep leadEmail empty or use a public lab contact email.
+// Fields:
+//   - title: string (required, 1..200 chars)
+//   - crop: string (required, 1..30 chars)
+//   - status: string (required, 1..30 chars)
+//   - progress: int (required, 0..100)
+//   - leadName: string (required, 0..80 chars)
+//   - leadEmail: string (required, 0..120 chars, empty or valid email)
+//   - summary: string (required, 1..5000 chars)
+//   - nextMilestone: string (required, 0..300 chars)
+//   - visibility: string (required, enum: 'public' | 'lab_only' | 'admin_only')
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (required)
+//
+// Collection: tasks
+// Document ID: auto-generated or custom string ID ({taskId})
+// Access:
+//   - read: 'lab_only' -> Lab Member/Admin; 'admin_only' -> Admin (visitors denied)
+//   - create/update: Admin ('lab_only' | 'admin_only') or Lab Member ('lab_only' only)
+//   - delete: Admin, or Lab Member when existing visibility == 'lab_only'
+// Fields:
+//   - title: string (required, 1..200 chars)
+//   - description: string (required, 0..3000 chars)
+//   - topicId: string (required, 0..120 chars)
+//   - topicTitle: string (required, 0..200 chars)
+//   - assigneeName: string (required, 1..80 chars)
+//   - assigneeEmail: string (required, 0..120 chars, empty or valid email)
+//   - status: string (required, 1..30 chars)
+//   - priority: string (required, 1..20 chars)
+//   - dueDate: string (required, 0..20 chars)
+//   - source: string (required, enum: 'manual' | 'ai_meeting')
+//   - visibility: string (required, enum: 'lab_only' | 'admin_only')
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (required)
+//
+// Collection: meetings
+// Document ID: auto-generated or custom string ID ({meetingId})
+// Access:
+//   - read: 'lab_only' -> Lab Member/Admin; 'admin_only' -> Admin (visitors denied)
+//   - create/update: Admin ('lab_only' | 'admin_only') or Lab Member ('lab_only' only)
+//   - delete: Admin only
+// Fields:
+//   - title: string (required, 1..200 chars)
+//   - date: string (required, 1..20 chars)
+//   - topicId: string (required, 0..120 chars)
+//   - topicTitle: string (required, 0..200 chars)
+//   - participants: list (required, size <= 30)
+//   - notes: string (required, 1..15000 chars)
+//   - aiSummary: string (required, 0..15000 chars)
+//   - visibility: string (required, enum: 'lab_only' | 'admin_only')
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (required)
 //
 // Collection: research_items
 // Document ID: auto-generated or custom string ID ({itemId})
-// Access: Public read (no PII); Admin-only create/update/delete
+// Access:
+//   - read: 'public' -> anyone; 'lab_only' -> Lab Member/Admin; 'admin_only' & legacy docs lacking visibility -> Admin
+//   - create/update: Admin (any visibility) or Lab Member ('lab_only' only)
+//   - delete: Admin only
 // Fields:
-//   - title: string (required, 1..200 chars) - Research item title
-//   - category: string (required, 1..50 chars) - Research discipline/category
-//   - year: string (required, 1..10 chars) - Publication or project year
-//   - lab: string (required, 0..100 chars) - Laboratory or research team name (may be empty)
-//   - summary: string (required, 1..5000 chars) - Research abstract/summary
-//   - tags: list (required, size <= 20) - Keyword tag strings
-//   - links: list (required, size <= 10) - External resource link objects
-//   - createdAt: timestamp (required, immutable on update) - Creation timestamp
-//   - updatedAt: timestamp (required) - Last update timestamp
+//   - title: string (required, 1..200 chars)
+//   - category: string (required, 1..50 chars)
+//   - crop: string (required, 1..30 chars)
+//   - topicTitle: string (required, 0..200 chars)
+//   - year: string (required, 1..10 chars)
+//   - lab: string (required, 0..100 chars)
+//   - summary: string (required, 1..5000 chars)
+//   - tags: list (required, size <= 20)
+//   - links: list (required, size <= 10)
+//   - visibility: string (required, enum: 'public' | 'lab_only' | 'admin_only')
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (required)
 //
 // Collection: ideas
 // Document ID: auto-generated or custom string ID ({ideaId})
-// Access: Public read (no PII); Admin-only create/update/delete
+// Access:
+//   - read: 'public' -> anyone; 'lab_only' -> Lab Member/Admin; 'admin_only' & legacy docs lacking visibility -> Admin
+//   - create/update: Admin (any visibility) or Lab Member ('lab_only' only)
+//   - delete: Admin only
 // Fields:
-//   - category: string (required, 1..30 chars) - Content type (e.g., 강의, 칼럼, 랩미팅, 영상)
-//   - title: string (required, 1..200 chars) - Idea or draft title
-//   - content: string (required, 1..10000 chars) - Draft notes or body content
-//   - date: string (required, 1..20 chars) - Display date string (e.g., YYYY-MM-DD)
-//   - createdAt: timestamp (required, immutable on update) - Creation timestamp
-//   - updatedAt: timestamp (required) - Last update timestamp
+//   - category: string (required, 1..30 chars)
+//   - title: string (required, 1..200 chars)
+//   - content: string (required, 1..10000 chars)
+//   - date: string (required, 1..20 chars)
+//   - visibility: string (required, enum: 'public' | 'lab_only' | 'admin_only')
+//   - createdAt: timestamp (required, immutable on update)
+//   - updatedAt: timestamp (required)
 //
 // ===============================================================
 
@@ -46,12 +141,41 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Check if the user is the designated Google-verified admin
-    function isAdmin() {
+    // Check if the signed-in user has a verified email address in their auth token
+    function hasVerifiedEmail() {
       return isAuthenticated() &&
         'email' in request.auth.token &&
-        request.auth.token.email == 'jasmonicacid@gmail.com' &&
+        request.auth.token.email is string &&
         request.auth.token.email_verified == true;
+    }
+
+    // Return the caller's normalized lowercase email address
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    // Check if the caller is the designated bootstrap professor/admin account
+    function isBootstrapAdmin() {
+      return hasVerifiedEmail() &&
+        authEmailLower() == 'jasmonicacid@gmail.com';
+    }
+
+    // Check if the caller has an active lab_members document with one of the allowed roles
+    function isActiveMemberWithRoles(roles) {
+      return hasVerifiedEmail() &&
+        exists(/databases/$(database)/documents/lab_members/$(authEmailLower())) &&
+        get(/databases/$(database)/documents/lab_members/$(authEmailLower())).data.active == true &&
+        get(/databases/$(database)/documents/lab_members/$(authEmailLower())).data.role in roles;
+    }
+
+    // Tier 1: Admin (bootstrap account OR active admin in lab_members)
+    function isAdmin() {
+      return isBootstrapAdmin() || isActiveMemberWithRoles(['admin']);
+    }
+
+    // Tier 2: Approved Lab Member (Admin OR active member/admin in lab_members)
+    function isLabMember() {
+      return isBootstrapAdmin() || isActiveMemberWithRoles(['admin', 'member']);
     }
 
     // Ensure the document contains all required fields
@@ -71,6 +195,18 @@ service cloud.firestore {
         request.resource.data[field].size() <= maxLen;
     }
 
+    // Validate standard email address format
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate optional email string (either empty string or valid email within length bounds)
+    function isValidOptionalEmail(field, maxLen) {
+      return validStringLength(field, 0, maxLen) &&
+        (request.resource.data[field] == '' || isValidEmail(request.resource.data[field]));
+    }
+
     // Validate that a field is a list within maxSize
     function isValidList(listVal, maxSize) {
       return listVal is list && listVal.size() <= maxSize;
@@ -85,15 +221,139 @@ service cloud.firestore {
     // Domain Validators (Used in BOTH create and update rules)
     // ===============================================================
 
+    function isValidLabMember(data, memberEmail) {
+      let allowedFields = [
+        'email',
+        'name',
+        'role',
+        'position',
+        'cropFocus',
+        'active',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        memberEmail == memberEmail.lower() &&
+        validStringLength('email', 3, 120) &&
+        isValidEmail(data.email) &&
+        data.email == memberEmail &&
+        validStringLength('name', 1, 80) &&
+        data.role in ['admin', 'member'] &&
+        validStringLength('position', 1, 50) &&
+        validStringLength('cropFocus', 1, 30) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResearchTopic(data) {
+      let allowedFields = [
+        'title',
+        'crop',
+        'status',
+        'progress',
+        'leadName',
+        'leadEmail',
+        'summary',
+        'nextMilestone',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        validStringLength('title', 1, 200) &&
+        validStringLength('crop', 1, 30) &&
+        validStringLength('status', 1, 30) &&
+        data.progress is int &&
+        data.progress >= 0 &&
+        data.progress <= 100 &&
+        validStringLength('leadName', 0, 80) &&
+        isValidOptionalEmail('leadEmail', 120) &&
+        validStringLength('summary', 1, 5000) &&
+        validStringLength('nextMilestone', 0, 300) &&
+        data.visibility in ['public', 'lab_only', 'admin_only'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      let allowedFields = [
+        'title',
+        'description',
+        'topicId',
+        'topicTitle',
+        'assigneeName',
+        'assigneeEmail',
+        'status',
+        'priority',
+        'dueDate',
+        'source',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        validStringLength('title', 1, 200) &&
+        validStringLength('description', 0, 3000) &&
+        validStringLength('topicId', 0, 120) &&
+        validStringLength('topicTitle', 0, 200) &&
+        validStringLength('assigneeName', 1, 80) &&
+        isValidOptionalEmail('assigneeEmail', 120) &&
+        validStringLength('status', 1, 30) &&
+        validStringLength('priority', 1, 20) &&
+        validStringLength('dueDate', 0, 20) &&
+        data.source in ['manual', 'ai_meeting'] &&
+        data.visibility in ['lab_only', 'admin_only'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMeeting(data) {
+      let allowedFields = [
+        'title',
+        'date',
+        'topicId',
+        'topicTitle',
+        'participants',
+        'notes',
+        'aiSummary',
+        'visibility',
+        'createdAt',
+        'updatedAt'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        validStringLength('title', 1, 200) &&
+        validStringLength('date', 1, 20) &&
+        validStringLength('topicId', 0, 120) &&
+        validStringLength('topicTitle', 0, 200) &&
+        isValidList(data.participants, 30) &&
+        validStringLength('notes', 1, 15000) &&
+        validStringLength('aiSummary', 0, 15000) &&
+        data.visibility in ['lab_only', 'admin_only'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidResearchItem(data) {
       let allowedFields = [
         'title',
         'category',
+        'crop',
+        'topicTitle',
         'year',
         'lab',
         'summary',
         'tags',
         'links',
+        'visibility',
         'createdAt',
         'updatedAt'
       ];
@@ -102,11 +362,14 @@ service cloud.firestore {
         hasRequiredFields(allowedFields) &&
         validStringLength('title', 1, 200) &&
         validStringLength('category', 1, 50) &&
+        validStringLength('crop', 1, 30) &&
+        validStringLength('topicTitle', 0, 200) &&
         validStringLength('year', 1, 10) &&
         validStringLength('lab', 0, 100) &&
         validStringLength('summary', 1, 5000) &&
         isValidList(data.tags, 20) &&
         isValidList(data.links, 10) &&
+        data.visibility in ['public', 'lab_only', 'admin_only'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -117,6 +380,7 @@ service cloud.firestore {
         'title',
         'content',
         'date',
+        'visibility',
         'createdAt',
         'updatedAt'
       ];
@@ -127,6 +391,7 @@ service cloud.firestore {
         validStringLength('title', 1, 200) &&
         validStringLength('content', 1, 10000) &&
         validStringLength('date', 1, 20) &&
+        data.visibility in ['public', 'lab_only', 'admin_only'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -135,23 +400,126 @@ service cloud.firestore {
     // Collection Rules
     // ===============================================================
 
-    // Public research archive items (read-only for visitors, admin-only writes)
-    match /research_items/{itemId} {
-      allow read: if true;
-      allow create: if isAdmin() && isValidResearchItem(request.resource.data);
+    // 1. Lab member directory & RBAC registry (doc ID = lowercase email)
+    match /lab_members/{memberEmail} {
+      // Verified users may get only their own doc to check role/approval status;
+      // approved Lab Members and Admins may get/list teammates for task assignment.
+      // Visitors cannot read other members or list the directory.
+      allow get: if (hasVerifiedEmail() && authEmailLower() == memberEmail) || isLabMember();
+      allow list: if isLabMember();
+
+      // Strictly Admin-only writes to prevent self-registration or privilege escalation
+      allow create: if isAdmin() && isValidLabMember(request.resource.data, memberEmail);
       allow update: if isAdmin() &&
-        isValidResearchItem(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt']);
+        isValidLabMember(request.resource.data, memberEmail) &&
+        areImmutableFieldsUnchanged(['email', 'createdAt']);
       allow delete: if isAdmin();
     }
 
-    // Public content ideas & drafts (read-only for visitors, admin-only writes)
+    // 2. Research topics & progress tracking (연구 주제별 진행상황)
+    match /research_topics/{topicId} {
+      // Admin reads all; anyone reads 'public'; Lab Members read 'public' and 'lab_only'
+      allow read: if isAdmin() ||
+        resource.data.visibility == 'public' ||
+        (isLabMember() && resource.data.visibility in ['public', 'lab_only']);
+
+      // Admin writes any visibility; non-admin Lab Members may only create/update 'lab_only'
+      allow create: if isValidResearchTopic(request.resource.data) && (
+        isAdmin() ||
+        (isLabMember() && request.resource.data.visibility == 'lab_only')
+      );
+      allow update: if isValidResearchTopic(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) && (
+          isAdmin() ||
+          (isLabMember() &&
+            resource.data.visibility == 'lab_only' &&
+            request.resource.data.visibility == 'lab_only')
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 3. Researcher task assignments (연구원별 업무 분장 — never public)
+    match /tasks/{taskId} {
+      // Visitors denied; Admin reads all; Lab Members read only 'lab_only'
+      allow read: if isAdmin() ||
+        (isLabMember() && resource.data.visibility == 'lab_only');
+
+      allow create: if isValidTask(request.resource.data) && (
+        isAdmin() ||
+        (isLabMember() && request.resource.data.visibility == 'lab_only')
+      );
+      allow update: if isValidTask(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) && (
+          isAdmin() ||
+          (isLabMember() &&
+            resource.data.visibility == 'lab_only' &&
+            request.resource.data.visibility == 'lab_only')
+        );
+      allow delete: if isAdmin() ||
+        (isLabMember() && resource.data.visibility == 'lab_only');
+    }
+
+    // 4. Lab meeting notes & AI summaries (미팅 기록 및 AI 분석 — never public)
+    match /meetings/{meetingId} {
+      // Visitors denied; Admin reads all; Lab Members read only 'lab_only'
+      allow read: if isAdmin() ||
+        (isLabMember() && resource.data.visibility == 'lab_only');
+
+      allow create: if isValidMeeting(request.resource.data) && (
+        isAdmin() ||
+        (isLabMember() && request.resource.data.visibility == 'lab_only')
+      );
+      allow update: if isValidMeeting(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) && (
+          isAdmin() ||
+          (isLabMember() &&
+            resource.data.visibility == 'lab_only' &&
+            request.resource.data.visibility == 'lab_only')
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 5. Research archive items (연구 자료 아카이브)
+    match /research_items/{itemId} {
+      // Admin reads all (including legacy docs lacking 'visibility' for migration);
+      // anyone reads 'public'; Lab Members read 'public' and 'lab_only'
+      allow read: if isAdmin() ||
+        resource.data.visibility == 'public' ||
+        (isLabMember() && resource.data.visibility in ['public', 'lab_only']);
+
+      allow create: if isValidResearchItem(request.resource.data) && (
+        isAdmin() ||
+        (isLabMember() && request.resource.data.visibility == 'lab_only')
+      );
+      allow update: if isValidResearchItem(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) && (
+          isAdmin() ||
+          (isLabMember() &&
+            resource.data.visibility == 'lab_only' &&
+            request.resource.data.visibility == 'lab_only')
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 6. Content ideas & drafts (콘텐츠 아이디어·초고)
     match /ideas/{ideaId} {
-      allow read: if true;
-      allow create: if isAdmin() && isValidIdea(request.resource.data);
-      allow update: if isAdmin() &&
-        isValidIdea(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt']);
+      // Admin reads all (including legacy docs lacking 'visibility' for migration);
+      // anyone reads 'public'; Lab Members read 'public' and 'lab_only'
+      allow read: if isAdmin() ||
+        resource.data.visibility == 'public' ||
+        (isLabMember() && resource.data.visibility in ['public', 'lab_only']);
+
+      allow create: if isValidIdea(request.resource.data) && (
+        isAdmin() ||
+        (isLabMember() && request.resource.data.visibility == 'lab_only')
+      );
+      allow update: if isValidIdea(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) && (
+          isAdmin() ||
+          (isLabMember() &&
+            resource.data.visibility == 'lab_only' &&
+            request.resource.data.visibility == 'lab_only')
+        );
       allow delete: if isAdmin();
     }
 

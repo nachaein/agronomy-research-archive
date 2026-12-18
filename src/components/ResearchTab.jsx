@@ -12,7 +12,12 @@ import {
   Trash2,
   Database,
   Loader2,
+  Globe,
+  Lock,
+  ShieldAlert,
 } from 'lucide-react'
+import { CROP_OPTIONS } from '../data/sampleData'
+import { VISIBILITY_META } from '../firebase'
 import {
   BotanicalHeroBackdrop,
   CropCardWatermark,
@@ -23,27 +28,50 @@ import {
 const EMPTY_FORM = {
   title: '',
   category: '작물육종',
+  crop: '콩',
+  topicTitle: '',
   year: String(new Date().getFullYear()),
-  lab: '',
+  lab: '작물학연구실',
   summary: '',
   tagsText: '',
+  visibility: 'lab_only',
   journalLabel: '학술지 원문 (DOI)',
   journalUrl: '',
   driveLabel: 'Google Drive 자료',
   driveUrl: '',
 }
 
+function VisibilityPill({ visibility }) {
+  const key = visibility || 'public'
+  const meta = VISIBILITY_META[key] || VISIBILITY_META.public
+  const Icon =
+    key === 'admin_only' ? ShieldAlert : key === 'lab_only' ? Lock : Globe
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}
+    >
+      <Icon className="h-3 w-3" />
+      {meta.label}
+    </span>
+  )
+}
+
 export default function ResearchTab({
   items,
+  topics = [],
   loading,
-  isAdmin,
+  userRole,
   onAddItem,
   onUpdateItem,
   onDeleteItem,
   onSeedSamples,
 }) {
+  const isAdmin = userRole === 'admin'
+  const isMember = userRole === 'member' || isAdmin
+
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedTag, setSelectedTag] = useState('전체')
+  const [visibilityFilter, setVisibilityFilter] = useState('전체')
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -63,26 +91,41 @@ export default function ResearchTab({
     const q = searchQuery.trim().toLowerCase()
     return items.filter((item) => {
       const tags = item.tags || []
+      const vis = item.visibility || 'public'
+      const matchesVis =
+        visibilityFilter === '전체' || vis === visibilityFilter
       const matchesTag = selectedTag === '전체' || tags.includes(selectedTag)
       const matchesQuery =
         !q ||
         (item.title || '').toLowerCase().includes(q) ||
         (item.summary || '').toLowerCase().includes(q) ||
         (item.category || '').toLowerCase().includes(q) ||
+        (item.crop || '').toLowerCase().includes(q) ||
+        (item.topicTitle || '').toLowerCase().includes(q) ||
         (item.lab || '').toLowerCase().includes(q) ||
         tags.some((t) => t.toLowerCase().includes(q))
-      return matchesTag && matchesQuery
+      return matchesVis && matchesTag && matchesQuery
     })
-  }, [items, searchQuery, selectedTag])
+  }, [items, searchQuery, selectedTag, visibilityFilter])
 
   const handleResetFilters = () => {
     setSearchQuery('')
     setSelectedTag('전체')
+    setVisibilityFilter('전체')
+  }
+
+  const canEditItem = (item) => {
+    if (isAdmin) return true
+    if (userRole === 'member' && item.visibility === 'lab_only') return true
+    return false
   }
 
   const openCreateForm = () => {
     setEditingId(null)
-    setForm(EMPTY_FORM)
+    setForm({
+      ...EMPTY_FORM,
+      visibility: isAdmin ? 'public' : 'lab_only',
+    })
     setFormError('')
     setIsFormOpen(true)
   }
@@ -95,10 +138,13 @@ export default function ResearchTab({
     setForm({
       title: item.title || '',
       category: item.category || '작물육종',
+      crop: item.crop || '콩',
+      topicTitle: item.topicTitle || '',
       year: item.year || String(new Date().getFullYear()),
       lab: item.lab || '',
       summary: item.summary || '',
       tagsText: (item.tags || []).join(', '),
+      visibility: item.visibility || 'public',
       journalLabel: journalLink?.label || '학술지 원문 (DOI)',
       journalUrl: journalLink?.url || '',
       driveLabel: driveLink?.label || 'Google Drive 자료',
@@ -156,11 +202,14 @@ export default function ResearchTab({
     const payload = {
       title: form.title.trim(),
       category: form.category.trim(),
+      crop: form.crop || '복합/공통',
+      topicTitle: form.topicTitle.trim(),
       year: form.year.trim() || String(new Date().getFullYear()),
       lab: form.lab.trim(),
       summary: form.summary.trim(),
       tags,
       links,
+      visibility: isAdmin ? form.visibility : 'lab_only',
     }
 
     try {
@@ -206,46 +255,57 @@ export default function ResearchTab({
     <section className="space-y-6">
       {/* Intro Banner */}
       <div className="relative overflow-hidden rounded-2xl border border-forest-200/80 bg-white p-6 shadow-2xs sm:p-7">
-        {/* Subtle Botanical Illustration Backdrop (Soybean, Corn, Wheat) */}
         <BotanicalHeroBackdrop className="pointer-events-none absolute -top-2 -right-3 hidden h-48 w-auto opacity-90 md:block lg:right-2" />
 
         <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div className="space-y-2 md:max-w-xl">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-forest-200/70 bg-forest-50 px-3 py-1 text-xs font-semibold text-forest-800">
               <FileText className="h-3.5 w-3.5" />
-              클라우드 학술 자료 저장소
+              권한별 연구 자료 저장소
             </span>
             <h2 className="font-serif text-2xl font-bold text-stone-900">
               연구 자료 아카이브
             </h2>
             <p className="text-sm leading-relaxed text-stone-600">
-              콩·옥수수·밀 등 주요 식량작물과 작물 육종, 토양 생태, 정밀농업
-              분야의 핵심 연구 요약과 외부 논문·Google Drive 링크를 한곳에
-              정리했습니다.
+              콩·옥수수·밀 학술 논문부터 미공개 포장 원시자료(Google Drive)까지
+              공개 범위를 분리해 안전하게 모아둡니다.
             </p>
 
             {/* Major Research Crops Quick Filter Chips */}
             <div className="flex flex-wrap items-center gap-2 pt-1.5">
-              {FOCUS_CROPS.map(({ id, name, scientific, query, Icon, pillStyle, activeStyle }) => {
-                const isActive = searchQuery.trim() === query
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setSearchQuery(isActive ? '' : query)}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                      isActive ? activeStyle : pillStyle
-                    }`}
-                    title={`${name}(${scientific}) 관련 자료 필터링`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{name}</span>
-                    <span className={`hidden text-[11px] font-normal italic sm:inline ${isActive ? 'text-white/80' : 'opacity-70'}`}>
-                      {scientific}
-                    </span>
-                  </button>
-                )
-              })}
+              {FOCUS_CROPS.map(
+                ({
+                  id,
+                  name,
+                  scientific,
+                  query,
+                  Icon,
+                  pillStyle,
+                  activeStyle,
+                }) => {
+                  const isActive = searchQuery.trim() === query
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setSearchQuery(isActive ? '' : query)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                        isActive ? activeStyle : pillStyle
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{name}</span>
+                      <span
+                        className={`hidden text-[11px] font-normal italic sm:inline ${
+                          isActive ? 'text-white/80' : 'opacity-70'
+                        }`}
+                      >
+                        {scientific}
+                      </span>
+                    </button>
+                  )
+                }
+              )}
             </div>
           </div>
 
@@ -255,17 +315,17 @@ export default function ResearchTab({
                 <div className="text-lg font-bold text-forest-800">
                   {items.length}
                 </div>
-                <div>등록 자료</div>
+                <div>열람 가능</div>
               </div>
               <div className="rounded-xl border border-stone-200 bg-stone-50/90 px-3.5 py-2 text-center">
                 <div className="text-lg font-bold text-forest-800">
                   {Math.max(0, allTags.length - 1)}
                 </div>
-                <div>연구 키워드</div>
+                <div>키워드</div>
               </div>
             </div>
 
-            {isAdmin && (
+            {isMember && (
               <button
                 type="button"
                 onClick={isFormOpen && !editingId ? closeForm : openCreateForm}
@@ -278,11 +338,11 @@ export default function ResearchTab({
           </div>
         </div>
 
-        {/* Admin Create / Edit Form */}
-        {isAdmin && isFormOpen && (
+        {/* Create / Edit Form */}
+        {isMember && isFormOpen && (
           <form
             onSubmit={handleSubmit}
-            className="mt-6 rounded-2xl border border-forest-200 bg-forest-50/40 p-5 sm:p-6"
+            className="relative z-10 mt-6 rounded-2xl border border-forest-200 bg-forest-50/40 p-5 sm:p-6"
           >
             <div className="flex items-center justify-between border-b border-forest-200/70 pb-3">
               <h3 className="text-base font-bold text-forest-900">
@@ -291,8 +351,7 @@ export default function ResearchTab({
               <button
                 type="button"
                 onClick={closeForm}
-                className="rounded-lg p-1 text-stone-500 hover:bg-white hover:text-stone-800"
-                aria-label="입력창 닫기"
+                className="rounded-lg p-1 text-stone-500 hover:bg-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -307,24 +366,86 @@ export default function ResearchTab({
                   type="text"
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  placeholder="예: 고온 스트레스 저항성 벼 품종 선발 연구"
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
+                  placeholder="예: 드론 영상 기반 콩 생육 및 습해 진단 모델"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-stone-700">
+                    대상 작물
+                  </label>
+                  <select
+                    value={form.crop}
+                    onChange={(e) => setForm({ ...form, crop: e.target.value })}
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
+                  >
+                    {CROP_OPTIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-stone-700">
+                    연구 분야 *
+                  </label>
+                  <input
+                    type="text"
+                    value={form.category}
+                    onChange={(e) =>
+                      setForm({ ...form, category: e.target.value })
+                    }
+                    placeholder="작물육종, 정밀농업 등"
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-stone-700">
-                  연구 분야 *
+                  공개·접근 권한
                 </label>
-                <input
-                  type="text"
-                  value={form.category}
+                {isAdmin ? (
+                  <select
+                    value={form.visibility}
+                    onChange={(e) =>
+                      setForm({ ...form, visibility: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
+                  >
+                    <option value="public">전체 공개 (외부 방문자 열람 가능)</option>
+                    <option value="lab_only">연구실 미공개 (승인된 대학원생·교수)</option>
+                    <option value="admin_only">교수 전용 (대외비)</option>
+                  </select>
+                ) : (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
+                    연구실 미공개 (연구원이 올린 자료는 자동으로 내부 전용 저장)
+                  </div>
+                )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  연결할 연구 주제 (선택)
+                </label>
+                <select
+                  value={form.topicTitle}
                   onChange={(e) =>
-                    setForm({ ...form, category: e.target.value })
+                    setForm({ ...form, topicTitle: e.target.value })
                   }
-                  placeholder="예: 작물육종, 토양·비료학, 정밀농업"
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
-                />
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
+                >
+                  <option value="">특정 주제 연결 안 함</option>
+                  {topics.map((t) => (
+                    <option key={t.id} value={t.title}>
+                      [{t.crop}] {t.title}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -336,22 +457,35 @@ export default function ResearchTab({
                     type="text"
                     value={form.year}
                     onChange={(e) => setForm({ ...form, year: e.target.value })}
-                    placeholder="2026"
-                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-stone-700">
-                    연구실 / 저자
+                    연구실 / 작성자
                   </label>
                   <input
                     type="text"
                     value={form.lab}
                     onChange={(e) => setForm({ ...form, lab: e.target.value })}
-                    placeholder="작물생리연구실"
-                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  키워드 태그 (쉼표로 구분)
+                </label>
+                <input
+                  type="text"
+                  value={form.tagsText}
+                  onChange={(e) =>
+                    setForm({ ...form, tagsText: e.target.value })
+                  }
+                  placeholder="예: 콩, 습해 저항성, 원시자료"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
+                />
               </div>
 
               <div className="sm:col-span-2">
@@ -364,23 +498,8 @@ export default function ResearchTab({
                   onChange={(e) =>
                     setForm({ ...form, summary: e.target.value })
                   }
-                  placeholder="연구 배경, 주요 실험 결과 및 의의를 간결하게 정리해 주세요."
-                  className="w-full resize-y rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm leading-relaxed focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-semibold text-stone-700">
-                  키워드 태그 (쉼표로 구분)
-                </label>
-                <input
-                  type="text"
-                  value={form.tagsText}
-                  onChange={(e) =>
-                    setForm({ ...form, tagsText: e.target.value })
-                  }
-                  placeholder="예: 벼 육종, 기후변화, 고온 스트레스"
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
+                  placeholder="연구 배경, 주요 실험 결과, 데이터 특이사항 등을 요약해 주세요."
+                  className="w-full resize-y rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm leading-relaxed focus:border-forest-700 focus:outline-none"
                 />
               </div>
 
@@ -395,7 +514,7 @@ export default function ResearchTab({
                     setForm({ ...form, journalUrl: e.target.value })
                   }
                   placeholder="https://doi.org/..."
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
                 />
               </div>
 
@@ -410,7 +529,7 @@ export default function ResearchTab({
                     setForm({ ...form, driveUrl: e.target.value })
                   }
                   placeholder="https://drive.google.com/..."
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm focus:border-forest-700 focus:outline-none"
                 />
               </div>
             </div>
@@ -425,14 +544,14 @@ export default function ResearchTab({
               <button
                 type="button"
                 onClick={closeForm}
-                className="rounded-xl border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+                className="rounded-xl border border-stone-200 bg-white px-4 py-2 text-xs font-semibold text-stone-600"
               >
                 취소
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-forest-800 px-5 py-2 text-xs font-semibold text-white transition hover:bg-forest-900 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-forest-800 px-5 py-2 text-xs font-semibold text-white hover:bg-forest-900 disabled:opacity-60"
               >
                 {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>{editingId ? '수정 내용 저장' : '클라우드에 저장'}</span>
@@ -441,27 +560,41 @@ export default function ResearchTab({
           </form>
         )}
 
-        {/* Search & Tag Filter Bar */}
+        {/* Search & Filter Bar */}
         <div className="relative z-10 mt-6 space-y-4 border-t border-stone-100 bg-white/90 pt-5 backdrop-blur-xs">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="연구 제목, 요약 내용, 분야, 키워드로 검색해 보세요..."
-              aria-label="연구 자료 검색"
-              className="w-full rounded-xl border border-stone-200 bg-stone-50/70 py-2.5 pr-10 pl-10 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-forest-700 focus:bg-white focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="검색어 지우기"
-                className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-stone-400 hover:bg-stone-200/70 hover:text-stone-700"
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="연구 제목, 요약, 작물(콩/옥수수/밀), 주제, 키워드로 검색..."
+                className="w-full rounded-xl border border-stone-200 bg-stone-50/70 py-2.5 pr-10 pl-10 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-forest-700 focus:bg-white focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full p-1 text-stone-400 hover:bg-stone-200/70"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {isMember && (
+              <select
+                aria-label="공개 범위 필터"
+                value={visibilityFilter}
+                onChange={(e) => setVisibilityFilter(e.target.value)}
+                className="rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-xs font-semibold text-stone-700 focus:border-forest-700 focus:bg-white focus:outline-none"
               >
-                <X className="h-4 w-4" />
-              </button>
+                <option value="전체">모든 권한 자료</option>
+                <option value="public">전체 공개만</option>
+                <option value="lab_only">연구실 미공개만</option>
+                {isAdmin && <option value="admin_only">교수 전용만</option>}
+              </select>
             )}
           </div>
 
@@ -506,11 +639,13 @@ export default function ResearchTab({
           </span>
           의 연구 자료가 표시되고 있습니다.
         </p>
-        {(searchQuery || selectedTag !== '전체') && (
+        {(searchQuery ||
+          selectedTag !== '전체' ||
+          visibilityFilter !== '전체') && (
           <button
             type="button"
             onClick={handleResetFilters}
-            className="text-xs font-medium text-forest-700 underline underline-offset-4 hover:text-forest-900"
+            className="text-xs font-medium text-forest-700 underline underline-offset-4"
           >
             필터 초기화
           </button>
@@ -529,37 +664,27 @@ export default function ResearchTab({
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-16 text-center">
           <Database className="h-9 w-9 text-stone-300" />
           <p className="mt-3 text-base font-semibold text-stone-700">
-            아직 클라우드에 등록된 연구 자료가 없습니다.
+            표시할 연구 자료가 없습니다.
           </p>
           <p className="mt-1 max-w-md text-sm text-stone-500">
             {isAdmin
-              ? '위의 [새 연구 자료 추가] 버튼으로 직접 작성하거나, 아래 버튼으로 농학 샘플 자료 4건을 한 번에 등록해 보세요.'
-              : '관리자가 연구 자료를 등록하면 이곳에 실시간으로 표시됩니다.'}
+              ? '콩·옥수수·밀 샘플 자료(공개 3건 + 연구실 미공개 1건)를 한 번에 채워 테스트해 보세요.'
+              : '미공개 연구 자료는 연구실 구성원 로그인 후 열람할 수 있습니다.'}
           </p>
           {isAdmin && (
-            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleSeed}
-                disabled={seeding}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-forest-800 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-forest-900 disabled:opacity-60"
-              >
-                {seeding ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Database className="h-4 w-4" />
-                )}
-                <span>농학 샘플 자료 4건 한 번에 채우기</span>
-              </button>
-              <button
-                type="button"
-                onClick={openCreateForm}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-              >
-                <Plus className="h-4 w-4" />
-                <span>직접 첫 자료 쓰기</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleSeed}
+              disabled={seeding}
+              className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-forest-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-forest-900 disabled:opacity-60"
+            >
+              {seeding ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Database className="h-4 w-4" />
+              )}
+              <span>콩·옥수수·밀 샘플 자료 4건 채우기</span>
+            </button>
           )}
         </div>
       ) : filteredItems.length === 0 ? (
@@ -568,13 +693,10 @@ export default function ResearchTab({
           <p className="mt-3 text-base font-semibold text-stone-700">
             조건에 맞는 연구 자료가 없습니다.
           </p>
-          <p className="mt-1 text-sm text-stone-500">
-            다른 검색어를 입력하거나 태그 필터를 초기화해 보세요.
-          </p>
           <button
             type="button"
             onClick={handleResetFilters}
-            className="mt-5 rounded-lg bg-forest-800 px-4 py-2 text-sm font-medium text-white transition hover:bg-forest-900"
+            className="mt-5 rounded-lg bg-forest-800 px-4 py-2 text-sm font-medium text-white"
           >
             전체 자료 다시 보기
           </button>
@@ -588,110 +710,110 @@ export default function ResearchTab({
                 key={item.id}
                 className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-6 shadow-2xs transition hover:border-forest-600/40 hover:shadow-md"
               >
-                {/* Subtle Crop Botanical Watermark */}
                 <CropCardWatermark
                   type={cropType}
                   className="pointer-events-none absolute -right-2 -bottom-2 h-20 w-20 transition-transform duration-300 group-hover:scale-105"
                 />
 
                 <div className="relative z-10">
-                {/* Meta Row */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-md bg-forest-50 px-2.5 py-1 font-semibold text-forest-800">
-                      {item.category}
-                    </span>
-                    {item.lab && (
-                      <span className="text-stone-500">{item.lab}</span>
-                    )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-md bg-forest-50 px-2.5 py-0.5 font-semibold text-forest-800">
+                        {item.category}
+                      </span>
+                      <VisibilityPill visibility={item.visibility} />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-stone-400">
+                        {item.year}
+                      </span>
+                      {canEditItem(item) && (
+                        <div className="flex items-center gap-1 border-l border-stone-200 pl-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditForm(item)}
+                            aria-label={`${item.title} 수정`}
+                            className="rounded-md p-1 text-stone-400 hover:bg-forest-50 hover:text-forest-800"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(item)}
+                              aria-label={`${item.title} 삭제`}
+                              className="rounded-md p-1 text-stone-400 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-stone-400">
-                      {item.year}
-                    </span>
-                    {isAdmin && (
-                      <div className="flex items-center gap-1 border-l border-stone-200 pl-2">
+
+                  {item.topicTitle && (
+                    <p className="mt-2 text-[11px] font-medium text-forest-700">
+                      연관 주제: {item.topicTitle}
+                    </p>
+                  )}
+
+                  <h3 className="mt-2 font-serif text-lg font-bold leading-snug text-stone-900 transition group-hover:text-forest-800">
+                    {item.title}
+                  </h3>
+
+                  <p className="mt-2.5 whitespace-pre-line text-sm leading-relaxed text-stone-600">
+                    {item.summary}
+                  </p>
+
+                  {(item.tags || []).length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {item.tags.map((tag) => (
                         <button
+                          key={tag}
                           type="button"
-                          onClick={() => openEditForm(item)}
-                          aria-label={`${item.title} 수정`}
-                          className="rounded-md p-1 text-stone-400 transition hover:bg-forest-50 hover:text-forest-800"
+                          onClick={() => setSelectedTag(tag)}
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs transition ${
+                            selectedTag === tag
+                              ? 'bg-forest-800 text-white'
+                              : 'bg-stone-100 text-stone-600 hover:bg-forest-50 hover:text-forest-800'
+                          }`}
                         >
-                          <Pencil className="h-3.5 w-3.5" />
+                          <Tag className="h-3 w-3 opacity-70" />
+                          {tag}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(item)}
-                          aria-label={`${item.title} 삭제`}
-                          className="rounded-md p-1 text-stone-400 transition hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {/* Title */}
-                <h3 className="mt-3.5 font-serif text-lg font-bold leading-snug text-stone-900 transition group-hover:text-forest-800">
-                  {item.title}
-                </h3>
-
-                {/* Summary */}
-                <p className="mt-2.5 whitespace-pre-line text-sm leading-relaxed text-stone-600">
-                  {item.summary}
-                </p>
-
-                {/* Tags */}
-                {(item.tags || []).length > 0 && (
-                  <div className="mt-4 flex flex-wrap gap-1.5">
-                    {item.tags.map((tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => setSelectedTag(tag)}
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs transition ${
-                          selectedTag === tag
-                            ? 'bg-forest-800 text-white'
-                            : 'bg-stone-100 text-stone-600 hover:bg-forest-50 hover:text-forest-800'
-                        }`}
-                      >
-                        <Tag className="h-3 w-3 opacity-70" />
-                        {tag}
-                      </button>
-                    ))}
+                {(item.links || []).length > 0 && (
+                  <div className="relative z-10 mt-6 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
+                    {item.links.map((link, linkIdx) => {
+                      const isDrive = link.type === 'drive'
+                      return (
+                        <a
+                          key={`${link.label}-${linkIdx}`}
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                            isDrive
+                              ? 'border border-stone-200 bg-white/95 text-stone-700 hover:border-forest-600/40 hover:bg-forest-50 hover:text-forest-800'
+                              : 'bg-forest-800 text-white hover:bg-forest-900'
+                          }`}
+                        >
+                          {isDrive ? (
+                            <FolderOpen className="h-3.5 w-3.5" />
+                          ) : (
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          )}
+                          {link.label}
+                        </a>
+                      )
+                    })}
                   </div>
                 )}
-              </div>
-
-              {/* External Links */}
-              {(item.links || []).length > 0 && (
-                <div className="relative z-10 mt-6 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
-                  {item.links.map((link, idx) => {
-                    const isDrive = link.type === 'drive'
-                    return (
-                      <a
-                        key={`${link.label}-${idx}`}
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                          isDrive
-                            ? 'border border-stone-200 bg-white/95 text-stone-700 hover:border-forest-600/40 hover:bg-forest-50 hover:text-forest-800'
-                            : 'bg-forest-800 text-white hover:bg-forest-900'
-                        }`}
-                      >
-                        {isDrive ? (
-                          <FolderOpen className="h-3.5 w-3.5" />
-                        ) : (
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        )}
-                        {link.label}
-                      </a>
-                    )
-                  })}
-                </div>
-              )}
               </article>
             )
           })}

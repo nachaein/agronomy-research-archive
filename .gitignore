@@ -10,6 +10,11 @@ lsof.log*
 node_modules
 dist
 dist-ssr
+
+# Secret environment files (NEVER commit API keys!)
+.env
+.env.local
+.env.*.local
 *.local
 
 # Editor directories and files

@@ -9,8 +9,11 @@ import {
   Database,
   Loader2,
   Lock,
+  Globe,
+  ShieldAlert,
 } from 'lucide-react'
 import { IDEA_CATEGORIES } from '../data/sampleData'
+import { VISIBILITY_META } from '../firebase'
 import {
   BotanicalHeroBackdrop,
   SoybeanIcon,
@@ -28,15 +31,19 @@ const CATEGORY_BADGE_STYLES = {
 export default function IdeasTab({
   ideas,
   loading,
-  isAdmin,
+  userRole,
   onAddIdea,
   onUpdateIdea,
   onDeleteIdea,
   onSeedSamples,
 }) {
+  const isAdmin = userRole === 'admin'
+  const isMember = userRole === 'member' || isAdmin
+
   const [category, setCategory] = useState('강의')
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
+  const [visibility, setVisibility] = useState(isAdmin ? 'public' : 'lab_only')
   const [editingId, setEditingId] = useState(null)
   const [filterCategory, setFilterCategory] = useState('전체')
   const [errorMessage, setErrorMessage] = useState('')
@@ -48,6 +55,7 @@ export default function IdeasTab({
     setCategory('강의')
     setTitle('')
     setContent('')
+    setVisibility(isAdmin ? 'public' : 'lab_only')
     setErrorMessage('')
   }
 
@@ -56,8 +64,15 @@ export default function IdeasTab({
     setCategory(idea.category || '강의')
     setTitle(idea.title || '')
     setContent(idea.content || '')
+    setVisibility(idea.visibility || 'public')
     setErrorMessage('')
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const canEditIdea = (idea) => {
+    if (isAdmin) return true
+    if (userRole === 'member' && idea.visibility === 'lab_only') return true
+    return false
   }
 
   const handleSubmit = async (e) => {
@@ -72,15 +87,19 @@ export default function IdeasTab({
     }
 
     const today = new Date().toISOString().slice(0, 10)
+    const finalVisibility = isAdmin ? visibility : 'lab_only'
 
     try {
       setSubmitting(true)
       setErrorMessage('')
       if (editingId) {
+        const existing = ideas.find((i) => i.id === editingId)
         await onUpdateIdea(editingId, {
           category,
           title: title.trim(),
           content: content.trim(),
+          date: existing?.date || today,
+          visibility: finalVisibility,
         })
       } else {
         await onAddIdea({
@@ -88,6 +107,7 @@ export default function IdeasTab({
           title: title.trim(),
           content: content.trim(),
           date: today,
+          visibility: finalVisibility,
         })
       }
       handleCancelEdit()
@@ -105,9 +125,7 @@ export default function IdeasTab({
     if (!ok) return
     try {
       await onDeleteIdea(idea.id)
-      if (editingId === idea.id) {
-        handleCancelEdit()
-      }
+      if (editingId === idea.id) handleCancelEdit()
     } catch (err) {
       window.alert(err?.message || '삭제 중 오류가 발생했습니다.')
     }
@@ -146,8 +164,7 @@ export default function IdeasTab({
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
               콩·옥수수·밀 연구와 연결된 강의 주제, 대중 칼럼, 랩미팅 발표,
-              교육 영상 아이디어를 클라우드에 안전하게 기록하고 공유하는
-              공간입니다.
+              교육 영상 아이디어를 권한별로 기록하고 공유합니다.
             </p>
             <div className="mt-3 flex items-center gap-3 text-xs text-stone-500">
               <span className="inline-flex items-center gap-1 text-forest-800">
@@ -164,23 +181,22 @@ export default function IdeasTab({
             </div>
           </div>
 
-          {!isAdmin && (
+          {!isMember && (
             <div className="inline-flex items-center gap-1.5 self-start rounded-xl border border-stone-200 bg-white/90 px-3 py-2 text-xs text-stone-500 backdrop-blur-xs sm:self-auto">
               <Lock className="h-3.5 w-3.5" />
-              <span>열람 전용 · 관리자 로그인 후 작성 가능</span>
+              <span>열람 전용 · 연구실 로그인 후 작성 가능</span>
             </div>
           )}
         </div>
       </div>
 
       {/* Main Layout */}
-      <div className={isAdmin ? 'grid gap-6 lg:grid-cols-12' : 'space-y-4'}>
-        {/* Admin-Only Composer Form */}
-        {isAdmin && (
+      <div className={isMember ? 'grid gap-6 lg:grid-cols-12' : 'space-y-4'}>
+        {isMember && (
           <div className="lg:col-span-5">
             <form
               onSubmit={handleSubmit}
-              className="sticky top-24 rounded-2xl border border-stone-200/90 bg-white p-6 shadow-2xs"
+              className="sticky top-28 rounded-2xl border border-stone-200/90 bg-white p-6 shadow-2xs"
             >
               <div className="flex items-center justify-between border-b border-stone-100 pb-4">
                 <div className="flex items-center gap-2">
@@ -193,7 +209,7 @@ export default function IdeasTab({
                   <button
                     type="button"
                     onClick={handleCancelEdit}
-                    className="text-xs font-medium text-stone-500 underline underline-offset-4 hover:text-stone-800"
+                    className="text-xs font-medium text-stone-500 underline"
                   >
                     취소
                   </button>
@@ -201,7 +217,6 @@ export default function IdeasTab({
               </div>
 
               <div className="mt-5 space-y-4">
-                {/* Category Selector */}
                 <div>
                   <label className="mb-2 block text-xs font-semibold text-stone-700">
                     콘텐츠 유형
@@ -215,7 +230,7 @@ export default function IdeasTab({
                         className={`rounded-lg border px-2.5 py-2 text-xs font-semibold transition ${
                           category === cat
                             ? 'border-forest-800 bg-forest-800 text-white'
-                            : 'border-stone-200 bg-stone-50 text-stone-600 hover:border-forest-600/40 hover:bg-forest-50 hover:text-forest-800'
+                            : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-forest-50'
                         }`}
                       >
                         {cat}
@@ -224,7 +239,27 @@ export default function IdeasTab({
                   </div>
                 </div>
 
-                {/* Title Input */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-stone-700">
+                    공개 범위
+                  </label>
+                  {isAdmin ? (
+                    <select
+                      value={visibility}
+                      onChange={(e) => setVisibility(e.target.value)}
+                      className="w-full rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2 text-xs font-semibold focus:border-forest-700 focus:bg-white focus:outline-none"
+                    >
+                      <option value="public">전체 공개</option>
+                      <option value="lab_only">연구실 미공개</option>
+                      <option value="admin_only">교수 전용</option>
+                    </select>
+                  ) : (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      연구실 미공개로 저장됩니다
+                    </div>
+                  )}
+                </div>
+
                 <div>
                   <label
                     htmlFor="idea-title"
@@ -240,12 +275,11 @@ export default function IdeasTab({
                       setTitle(e.target.value)
                       if (errorMessage) setErrorMessage('')
                     }}
-                    placeholder="예: 학부 특강 - 스마트팜과 미래 식량안보"
-                    className="w-full rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-forest-700 focus:bg-white focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
+                    placeholder="예: 학부 특강 - 콩·옥수수·밀과 식량안보"
+                    className="w-full rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm focus:border-forest-700 focus:bg-white focus:outline-none"
                   />
                 </div>
 
-                {/* Content Textarea */}
                 <div>
                   <label
                     htmlFor="idea-content"
@@ -255,14 +289,14 @@ export default function IdeasTab({
                   </label>
                   <textarea
                     id="idea-content"
-                    rows={6}
+                    rows={5}
                     value={content}
                     onChange={(e) => {
                       setContent(e.target.value)
                       if (errorMessage) setErrorMessage('')
                     }}
-                    placeholder="핵심 메시지, 목차, 참고할 연구 데이터나 아이디어를 자유롭게 적어 주세요."
-                    className="w-full resize-y rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm leading-relaxed text-stone-900 placeholder:text-stone-400 transition focus:border-forest-700 focus:bg-white focus:ring-2 focus:ring-forest-700/15 focus:outline-none"
+                    placeholder="핵심 메시지, 목차, 참고할 연구 데이터를 적어 주세요."
+                    className="w-full resize-y rounded-xl border border-stone-200 bg-stone-50/70 px-3.5 py-2.5 text-sm leading-relaxed focus:border-forest-700 focus:bg-white focus:outline-none"
                   />
                 </div>
 
@@ -275,7 +309,7 @@ export default function IdeasTab({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-forest-800 px-4 py-3 text-sm font-semibold text-white shadow-2xs transition hover:bg-forest-900 disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-forest-800 px-4 py-3 text-sm font-semibold text-white hover:bg-forest-900 disabled:opacity-60"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -283,7 +317,9 @@ export default function IdeasTab({
                     <Plus className="h-4 w-4" />
                   )}
                   <span>
-                    {editingId ? '수정 내용 클라우드에 저장' : '클라우드에 저장하기'}
+                    {editingId
+                      ? '수정 내용 클라우드에 저장'
+                      : '클라우드에 저장하기'}
                   </span>
                 </button>
               </div>
@@ -291,8 +327,7 @@ export default function IdeasTab({
           </div>
         )}
 
-        {/* Ideas List */}
-        <div className={isAdmin ? 'space-y-4 lg:col-span-7' : 'space-y-4'}>
+        <div className={isMember ? 'space-y-4 lg:col-span-7' : 'space-y-4'}>
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex flex-wrap items-center gap-1.5">
               {['전체', ...IDEA_CATEGORIES].map((cat) => (
@@ -303,7 +338,7 @@ export default function IdeasTab({
                   className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                     filterCategory === cat
                       ? 'bg-forest-800 text-white'
-                      : 'border border-stone-200 bg-white text-stone-600 hover:border-forest-600/40 hover:text-forest-800'
+                      : 'border border-stone-200 bg-white text-stone-600 hover:border-forest-600/40'
                   }`}
                 >
                   {cat}
@@ -316,52 +351,46 @@ export default function IdeasTab({
           </div>
 
           {loading ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-stone-200/80 bg-white px-6 py-16 text-center">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-stone-200/80 bg-white px-6 py-16">
               <Loader2 className="h-7 w-7 animate-spin text-forest-700" />
-              <p className="mt-3 text-sm text-stone-500">
-                클라우드에서 아이디어를 불러오는 중입니다...
-              </p>
             </div>
           ) : ideas.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-16 text-center">
               <Database className="h-9 w-9 text-stone-300" />
               <p className="mt-3 text-base font-semibold text-stone-700">
-                아직 클라우드에 저장된 아이디어·초고가 없습니다.
-              </p>
-              <p className="mt-1 text-sm text-stone-500">
-                {isAdmin
-                  ? '왼쪽 입력창에서 새 글을 쓰거나, 아래 버튼으로 샘플 아이디어 2건을 채워 보세요.'
-                  : '관리자가 콘텐츠 아이디어를 등록하면 이곳에 실시간으로 표시됩니다.'}
+                등록된 아이디어·초고가 없습니다.
               </p>
               {isAdmin && (
                 <button
                   type="button"
                   onClick={handleSeed}
                   disabled={seeding}
-                  className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-forest-800 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-forest-900 disabled:opacity-60"
+                  className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-forest-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-forest-900 disabled:opacity-60"
                 >
                   {seeding ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <Database className="h-4 w-4" />
                   )}
-                  <span>농학 샘플 아이디어 2건 한 번에 채우기</span>
+                  <span>샘플 아이디어 2건 채우기</span>
                 </button>
               )}
             </div>
-          ) : filteredIdeas.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-16 text-center">
-              <Lightbulb className="h-9 w-9 text-stone-300" />
-              <p className="mt-3 text-base font-semibold text-stone-700">
-                선택한 유형의 아이디어가 없습니다.
-              </p>
-            </div>
           ) : (
-            <div className={isAdmin ? 'space-y-4' : 'grid gap-4 md:grid-cols-2'}>
+            <div className={isMember ? 'space-y-4' : 'grid gap-4 md:grid-cols-2'}>
               {filteredIdeas.map((idea) => {
                 const badgeStyle =
                   CATEGORY_BADGE_STYLES[idea.category] ||
                   'bg-stone-100 text-stone-700 border-stone-200'
+                const visKey = idea.visibility || 'public'
+                const visMeta = VISIBILITY_META[visKey] || VISIBILITY_META.public
+                const VisIcon =
+                  visKey === 'admin_only'
+                    ? ShieldAlert
+                    : visKey === 'lab_only'
+                    ? Lock
+                    : Globe
+
                 return (
                   <article
                     key={idea.id}
@@ -372,11 +401,17 @@ export default function IdeasTab({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`rounded-md border px-2.5 py-0.5 text-xs font-semibold ${badgeStyle}`}
                         >
                           {idea.category}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${visMeta.badgeClass}`}
+                        >
+                          <VisIcon className="h-3 w-3" />
+                          {visMeta.label}
                         </span>
                         {idea.date && (
                           <span className="inline-flex items-center gap-1 text-xs text-stone-400">
@@ -386,26 +421,24 @@ export default function IdeasTab({
                         )}
                       </div>
 
-                      {isAdmin && (
+                      {canEditIdea(idea) && (
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
                             onClick={() => handleStartEdit(idea)}
-                            aria-label={`${idea.title} 수정`}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-stone-400 transition hover:bg-forest-50 hover:text-forest-800"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-stone-400 hover:bg-forest-50 hover:text-forest-800"
                           >
                             <Pencil className="h-3.5 w-3.5" />
-                            <span>수정</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(idea)}
-                            aria-label={`${idea.title} 삭제`}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-stone-400 transition hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>삭제</span>
-                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(idea)}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-stone-400 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
